@@ -117,76 +117,106 @@ export const TESTIMONIALS: Testimonial[] = [
   }
 ];
 
-// ─── 8-Week Preseason Bundle ──────────────────────────────────────────────────
-// Sept 14 – Nov 8, 2026. Three training frequencies, each optionally bundling the
-// Fall 3v3 Prep League at $135 instead of its $195 standalone price.
-// Prices MUST stay in sync with PLAN_PRICES_CENTS in functions/src/index.ts —
-// the server recalculates the charge and rejects unknown plan ids.
-export const PRESEASON_DATES = 'Sept 14 – Nov 8, 2026';
-/** Cohort start — drives the hero countdown. */
-export const PRESEASON_START = new Date('2026-09-14T09:00:00');
-export const PRESEASON_LEAGUE_PRICE = 135;
-export const PRESEASON_LEAGUE_REGULAR = 195;
+// ─── 12-Week In-Season Refinement ─────────────────────────────────────────────
+// Nov 30, 2026 – Feb 28, 2027. Client briefs 2026-11-25 (program) and 2026-11-28
+// (pricing): one pay-in-full package, four training frequencies, lead with 2x.
+// The window spans 13 calendar weeks; Coach Mark's off week (or equivalent closures)
+// lives in Firestore `schedule_meta/in_season.closures`, which leaves 12 training
+// weeks. Sales stay closed until that doc's `salesOpen` is true (owner sign-off).
+// Prices MUST stay in sync with IN_SEASON_TIERS / PLAN_PRICES_CENTS in
+// functions/src/index.ts — the server recalculates the charge.
+export const IN_SEASON_NAME = '12-Week In-Season Refinement';
+export const IN_SEASON_DATES = 'Nov 30, 2026 – Feb 28, 2027';
+export const IN_SEASON_DATES_SHORT = 'Nov 30 – Feb 28';
+export const IN_SEASON_START_ISO = '2026-11-30';
+export const IN_SEASON_END_ISO = '2027-02-28';
+/** First session (Monday 6:30 PM, Chicago) — drives the hero countdown. */
+export const IN_SEASON_KICKOFF = new Date('2026-11-30T18:30:00-06:00');
 
-export interface PreseasonTier {
-  id: string;
-  frequency: string;
-  sessions: string;
-  price: number;
-  wasPrice: number;
-  perSession: string;
-  audience: string;
-  features: string[];
-  recommended?: boolean;
+export type TrainingDayId = 'mon' | 'tue' | 'thu' | 'sat';
+
+export interface TrainingDay {
+  id: TrainingDayId;
+  label: string;
+  short: string;
+  /** JS weekday, 0 = Sunday. */
+  weekday: number;
+  time: string;
 }
 
-export const PRESEASON_TIERS: PreseasonTier[] = [
-  {
-    id: 'preseason-1x',
-    frequency: '1X PER WEEK',
-    sessions: '8 Total Coached Sessions',
-    price: 319,
-    wasPrice: 358,
-    perSession: '$39.88 / session',
-    audience: 'Multi-sport athletes maintaining touch & base athleticism',
-    features: [
-      '8 Coached Training Sessions',
-      'Pre & Post Skill & Athletic Assessment',
-      'Individual Baseline & Exit Report',
-    ],
-  },
-  {
-    id: 'preseason-2x',
-    frequency: '2X PER WEEK',
-    sessions: '16 Total Coached Sessions',
-    price: 469,
-    wasPrice: 518,
-    perSession: '$29.31 / session',
-    audience: 'Athletes seeking true transformation & a noticeable game jump',
-    features: [
-      '16 Coached Training Sessions',
-      'Pre & Post Skill Assessment',
-      'Weekly Metric Tracking (Speed, Vert, Shot %)',
-      'Customized At-Home Movement Program',
-    ],
-    recommended: true,
-  },
-  {
-    id: 'preseason-3x',
-    frequency: '3X PER WEEK',
-    sessions: '24 Total Coached Sessions',
-    price: 549,
-    wasPrice: 618,
-    perSession: '$22.88 / session',
-    audience: 'Athletes competing for starting spots, varsity roles, and high impact',
-    features: [
-      '24 Coached Training Sessions',
-      'Complete Metric Tracking Portfolio',
-      'Pre & Post Movement Screen',
-      'Dedicated Coach Video Analysis & Film Breakdown',
-    ],
-  },
+// Basketball skills schedule, Chicago time. Keep in sync with the bookable schedule
+// (Firestore `schedule_templates`, DEFAULT_SCHEDULE in functions + admin/seed.ts).
+export const IN_SEASON_DAYS: TrainingDay[] = [
+  { id: 'mon', label: 'Monday', short: 'Mon', weekday: 1, time: '6:30–8:00 PM' },
+  { id: 'tue', label: 'Tuesday', short: 'Tue', weekday: 2, time: '6:30–8:00 PM' },
+  { id: 'thu', label: 'Thursday', short: 'Thu', weekday: 4, time: '6:30–8:00 PM' },
+  { id: 'sat', label: 'Saturday', short: 'Sat', weekday: 6, time: '9:00–10:30 AM' },
 ];
+
+export interface InSeasonTier {
+  id: string;
+  perWeek: number;
+  frequency: string;
+  visits: number;
+  hours: number;
+  priceCents: number;
+  /** Monthly membership at the same weekly frequency — savings compare the package
+   *  with three of these payments, exactly as the brief specifies. */
+  monthlyCompare: number;
+  featured?: boolean;
+}
+
+export const IN_SEASON_TIERS: InSeasonTier[] = [
+  { id: 'inseason-1x', perWeek: 1, frequency: '1x per week', visits: 12, hours: 18, priceCents: 47900, monthlyCompare: 179 },
+  { id: 'inseason-2x', perWeek: 2, frequency: '2x per week', visits: 24, hours: 36, priceCents: 67900, monthlyCompare: 259, featured: true },
+  { id: 'inseason-3x', perWeek: 3, frequency: '3x per week', visits: 36, hours: 54, priceCents: 79900, monthlyCompare: 309 },
+  { id: 'inseason-4x', perWeek: 4, frequency: '4x per week', visits: 48, hours: 72, priceCents: 92900, monthlyCompare: 359 },
+];
+
+export const IN_SEASON_INCLUDED = [
+  'Every 90-minute visit combines coached basketball skills with movement, strength and conditioning',
+  'Starting assessment and week-12 retest, built into your session count',
+  'Short parent progress summary',
+  'At-home work in the Legacy app',
+];
+
+export const isInSeasonPlanId = (id: string) => IN_SEASON_TIERS.some((t) => t.id === id);
+export const inSeasonPrice = (t: InSeasonTier) => t.priceCents / 100;
+export const inSeasonPerVisit = (t: InSeasonTier) => (t.priceCents / 100 / t.visits).toFixed(2);
+export const inSeasonSavings = (t: InSeasonTier) => t.monthlyCompare * 3 - t.priceCents / 100;
+
+// ─── Holiday Camps ────────────────────────────────────────────────────────────
+// Client-provided list (brief, 2026-07-28), aligned to 2026–2027 CPS holidays and
+// breaks. Every date shares the flat-rate 'end-summer-camp' plan. Past dates drop
+// off the site automatically (see upcomingCamps), so the list never goes stale.
+// Camps through Thanksgiving were removed per the 2026-11-25 brief.
+export interface HolidayCamp {
+  id: string;
+  name: string;
+  /** Display string, matches the client brief exactly. */
+  date: string;
+  /** Chicago calendar date, YYYY-MM-DD. */
+  isoDate: string;
+}
+
+export const HOLIDAY_CAMPS: HolidayCamp[] = [
+  { id: 'winter-break', name: 'Winter Break Camp', date: 'Monday, December 21, 2026', isoDate: '2026-12-21' },
+  { id: 'mlk-day', name: 'Martin Luther King Jr. Day Camp', date: 'Monday, January 18, 2027', isoDate: '2027-01-18' },
+  { id: 'presidents-day', name: "Presidents' Day Camp", date: 'Monday, February 15, 2027', isoDate: '2027-02-15' },
+  { id: 'spring-break', name: 'Spring Break Camp', date: 'Monday, March 22, 2027', isoDate: '2027-03-22' },
+  { id: 'parent-teacher-apr', name: 'Parent-Teacher Conference Camp', date: 'Monday, April 12, 2027', isoDate: '2027-04-12' },
+  { id: 'memorial-day', name: 'Memorial Day Camp', date: 'Monday, May 31, 2027', isoDate: '2027-05-31' },
+];
+
+/** Today's calendar date in Chicago, YYYY-MM-DD. */
+export const chicagoIsoDate = (now: Date = new Date()) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+
+/** Camps from today onward (Chicago time). */
+export const upcomingCamps = (now: Date = new Date()) => {
+  const today = chicagoIsoDate(now);
+  return HOLIDAY_CAMPS.filter((c) => c.isoDate >= today);
+};
 
 export const PRICING_TIERS: PricingTier[] = [
   {
@@ -267,45 +297,21 @@ export const PRICING_TIERS: PricingTier[] = [
     recommended: false,
     cta: 'RSVP'
   },
-  {
-    id: 'fall-3v3',
-    name: 'FALL 3V3 LEAGUE',
-    price: '195',
-    description: '6 Weeks: Sept 27 – Nov 1, 2026 • Flat Rate / Player',
-    features: [
-      '5 Weeks of Competitive Doubleheaders',
-      '1 Week Single-Elimination Playoffs',
-      'Includes Reversible Team Jersey'
-    ],
-    recommended: false,
-    cta: 'Register'
-  },
+  // Fall 3v3 League and the 8-week Preseason bundle were retired 2026-11-25 (3v3 prep
+  // removed site-wide; spring 3v3 league to be added later).
 
-  // Preseason bundle variants, exposed as purchasable plans so the checkout can
+  // In-Season package variants, exposed as purchasable plans so the checkout can
   // resolve them by id (without these it falls back to the wrong plan and shows a
-  // wrong base price). Derived from PRESEASON_TIERS so the two can't drift apart.
-  ...PRESEASON_TIERS.flatMap((t): PricingTier[] => {
-    const label = t.frequency.replace(' PER WEEK', '');
-    return [
-      {
-        id: t.id,
-        name: `8-WK PRESEASON ${label}`,
-        price: String(t.price),
-        description: `${t.sessions} • ${PRESEASON_DATES}`,
-        features: t.features,
-        recommended: false,
-        cta: 'Enroll',
-      },
-      {
-        id: `${t.id}-league`,
-        name: `8-WK PRESEASON ${label} + 3V3 LEAGUE`,
-        price: String(t.price + PRESEASON_LEAGUE_PRICE),
-        description: `${t.sessions} + Fall 3v3 League • ${PRESEASON_DATES}`,
-        features: [...t.features, 'Fall 3v3 Prep League Registration'],
-        recommended: false,
-        cta: 'Enroll',
-      },
-    ];
-  }),
+  // wrong base price). Derived from IN_SEASON_TIERS so the two can't drift apart.
+  // Checkout only accepts them with training days picked in the In-Season section.
+  ...IN_SEASON_TIERS.map((t): PricingTier => ({
+    id: t.id,
+    name: `12-WEEK IN-SEASON · ${t.frequency.toUpperCase()}`,
+    price: String(inSeasonPrice(t)),
+    description: `${t.visits} coached sessions · ${t.hours} hours · ${IN_SEASON_DATES}`,
+    features: IN_SEASON_INCLUDED,
+    recommended: false,
+    cta: `Choose ${t.frequency}`,
+  })),
 ];
 

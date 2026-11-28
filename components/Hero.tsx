@@ -3,8 +3,8 @@ import React, { useEffect, useRef } from 'react';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import MagneticButton from './MagneticButton';
-import PreseasonCountdown from './PreseasonCountdown';
-import { PRESEASON_DATES, PRESEASON_START } from '../constants';
+import KickoffCountdown from './KickoffCountdown';
+import { IN_SEASON_DATES_SHORT, IN_SEASON_KICKOFF } from '../constants';
 import { scrollToSection } from '../lib/scrollToSection';
 
 const Hero: React.FC = () => {
@@ -113,7 +113,7 @@ const Hero: React.FC = () => {
   return (
     <section 
       ref={heroRef} 
-      className="relative min-h-screen flex items-center justify-center overflow-hidden bg-black py-20"
+      className="relative min-h-screen flex items-center justify-center overflow-hidden bg-black"
     >
       {/* Background Glow Layer */}
       <div 
@@ -153,17 +153,16 @@ const Hero: React.FC = () => {
         <div className="absolute inset-0 bg-gradient-to-b from-black via-transparent to-black" />
       </div>
 
-      {/* Content Overlay — offset below the fixed header (utility bar + nav)
-          rather than inset-0, so the eyebrow never sits underneath it. */}
-      <div className="absolute inset-x-0 top-[9.5rem] bottom-0 z-20 flex flex-col items-center justify-center px-6 text-center">
-        {/* Hero now promotes the 8-Week Preseason Challenge, per the client's
-            2026-08-25 brief ("basically need to change the hero section to promote
-            8 week challenge"). Copy matches the mockup he supplied.
-            NOTE: this is seasonal — after the Sept 14 cohort starts, the countdown
-            self-hides, but the headline itself should be revisited once the
-            campaign ends. */}
-        <div className="mb-6 flex flex-wrap items-center justify-center gap-2">
-          {['Ages 11–18', 'Beginners Through Advanced', PRESEASON_DATES].map((badge) => (
+      {/* Content — in normal flow (not absolutely positioned) so the section grows
+          to fit it: on short phones nothing is clipped by overflow-hidden; it just
+          scrolls. Top padding clears the fixed header (utility bar + nav). */}
+      <div className="relative z-20 w-full flex flex-col items-center justify-center px-6 text-center pt-[9.5rem] pb-16 md:pb-28">
+
+        {/* In-Season homepage copy, verbatim from the client's 2026-11-25 brief.
+            Seasonal: the countdown self-hides once the Nov 30 kickoff passes, but
+            the headline should be revisited when the in-season program ends. */}
+        <div className="mb-5 md:mb-6 flex flex-wrap items-center justify-center gap-2">
+          {['Ages 11–18', '12-Week In-Season', IN_SEASON_DATES_SHORT].map((badge) => (
             <span
               key={badge}
               className="inline-flex items-center border border-orange-500/30 bg-orange-600/10 px-3.5 py-1.5 rounded-full text-[9px] md:text-[10px] uppercase tracking-[0.2em] text-orange-400 font-bold"
@@ -175,30 +174,34 @@ const Hero: React.FC = () => {
 
         <h1
           ref={headlineRef}
-          className="font-athletic text-5xl md:text-[7rem] leading-[0.9] text-white mb-6"
+          className="font-athletic text-4xl sm:text-5xl md:text-6xl lg:text-7xl leading-[0.95] text-white mb-5 md:mb-6 max-w-5xl"
         >
-          8-WEEK PRESEASON <br />
-          <span className="bg-gradient-to-r from-orange-500 to-amber-400 text-transparent bg-clip-text">CHALLENGE</span>
+          PLAYING MORE. FEELING WORN DOWN.{' '}
+          <br className="hidden sm:block" />
+          <span className="bg-gradient-to-r from-orange-500 to-amber-400 text-transparent bg-clip-text">STILL MAKING THE SAME MISTAKES?</span>
         </h1>
 
         <div ref={ctaRef} className="flex flex-col items-center max-w-4xl">
-          <p className="text-white text-base md:text-2xl font-athletic mb-5 uppercase">
-            Don't wait for tryouts to get ready.
-          </p>
+          <div className="text-stone-300 text-sm md:text-lg leading-relaxed mb-8 md:mb-10 max-w-2xl space-y-1">
+            <p>Movement is a skill. Refine how you plant, change pace, and finish through contact.</p>
+            <p>Build the strength and endurance to repeat those moves late in games.</p>
+            <p className="text-white font-medium">That’s where confidence comes from: you’ve made that play before.</p>
+          </div>
 
-          <p className="text-stone-400 text-xs md:text-base leading-relaxed mb-10 max-w-2xl">
-            Build the skills, athleticism, confidence and game-readiness your athlete needs before
-            the new season starts.
-          </p>
-
-          <PreseasonCountdown target={PRESEASON_START} className="mb-10" />
+          {/* Dropped on short screens (iPhone SE, small laptops) so the primary CTA
+              stays above the fold. */}
+          <KickoffCountdown
+            target={IN_SEASON_KICKOFF}
+            label="In-Season Kickoff Countdown"
+            className="mb-8 md:mb-10 [@media(max-height:760px)]:hidden"
+          />
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-6 w-full sm:w-auto">
             <MagneticButton
               className="w-full sm:w-auto !px-12 !py-5 text-lg !bg-orange-600 !text-white hover:!bg-orange-500 shadow-[0_0_60px_rgba(234,88,12,0.25)]"
-              onClick={() => scrollToSection('preseason')}
+              onClick={() => scrollToSection('in-season')}
             >
-              JOIN THE CHALLENGE
+              SEE IN-SEASON PACKAGES
             </MagneticButton>
 
             <MagneticButton
@@ -210,13 +213,14 @@ const Hero: React.FC = () => {
             </MagneticButton>
           </div>
 
-          <p className="text-stone-600 text-[9px] md:text-[10px] uppercase tracking-[0.25em] mt-8">
-            Cohort begins Sept 14 · 8-Week Preseason Bundle
+          <p className="hidden sm:block text-stone-600 text-[9px] md:text-[10px] uppercase tracking-[0.25em] mt-8">
+            12-Week In-Season Refinement · Starts Monday, Nov 30
           </p>
         </div>
       </div>
 
-      <div className="absolute bottom-16 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center opacity-40 pointer-events-none">
+      {/* Desktop only — on phones the content reaches the bottom and this would sit on the CTAs. */}
+      <div className="hidden md:flex absolute bottom-16 left-1/2 -translate-x-1/2 z-30 flex-col items-center opacity-40 pointer-events-none">
         <div className="w-px h-28 bg-gradient-to-b from-orange-600 via-orange-500/30 to-transparent"></div>
         <span className="text-[8px] tracking-[1.2em] text-stone-800 uppercase mt-8 ml-3">Start Now</span>
       </div>

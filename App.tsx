@@ -22,8 +22,7 @@ import Philosophy from './components/Philosophy';
 import TrackableProgress from './components/TrackableProgress';
 import TheGap from './components/TheGap';
 import HolidayCamps from './components/HolidayCamps';
-import PreseasonBundle from './components/PreseasonBundle';
-import FallLeague from './components/FallLeague';
+import InSeasonRefinement from './components/InSeasonRefinement';
 import Gallery from './components/Gallery';
 import MeasurableIncreases from './components/MeasurableIncreases';
 import FAQ from './components/FAQ';
@@ -38,6 +37,7 @@ import { auth } from './lib/firebase';
 import { useAdminClaim } from './hooks/useAdminClaim';
 import { useIdleLogout } from './hooks/useIdleLogout';
 import ErrorBoundary from './components/ErrorBoundary';
+import type { TrainingDayId } from './constants';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -60,9 +60,16 @@ function App() {
   // onLoginSuccess still sets this true so a fresh login goes straight into the console.
   const [showDashboard, setShowDashboard] = useState(false);
   const [selectedPlanId, setSelectedPlanId] = useState<string | undefined>(undefined);
-  // Several distinct products (every Holiday Camp date, Fall 3v3) can share one flat-rate
-  // plan id — this carries the human-readable specific one through to Payment's display/email.
+  // Several distinct products (every Holiday Camp date) can share one flat-rate plan
+  // id — this carries the human-readable specific one through to Payment's display/email.
   const [selectedEventLabel, setSelectedEventLabel] = useState<string | undefined>(undefined);
+  // Recurring training days picked for an In-Season package (required at checkout).
+  const [selectedDays, setSelectedDays] = useState<TrainingDayId[] | undefined>(undefined);
+  const selectPlan = (planId: string, label?: string, days?: TrainingDayId[]) => {
+    setSelectedPlanId(planId);
+    setSelectedEventLabel(label);
+    setSelectedDays(days);
+  };
   const [pendingScrollTarget, setPendingScrollTarget] = useState<string | null>(null);
 
   // Admin claim resolves asynchronously after auth loads. When it comes back true,
@@ -244,22 +251,12 @@ function App() {
 
       <Connector />
 
-      {/* 8-Week Preseason Bundle — headline seasonal product (Sept 14 – Nov 8) */}
-      <PreseasonBundle
-        onSelectPlan={(planId, label) => { setSelectedPlanId(planId); setSelectedEventLabel(label); }}
-      />
+      {/* 12-Week In-Season Refinement — headline seasonal product (Nov 30 – Feb 28) */}
+      <InSeasonRefinement onEnroll={(planId, label, days) => selectPlan(planId, label, days)} />
 
       <Connector />
 
-      <HolidayCamps
-        onSelectCamp={(planId, label) => { setSelectedPlanId(planId); setSelectedEventLabel(label); }}
-      />
-
-      <Connector />
-
-      <FallLeague
-        onSelectPlan={(planId) => { setSelectedPlanId(planId); setSelectedEventLabel(undefined); }}
-      />
+      <HolidayCamps onSelectCamp={(planId, label) => selectPlan(planId, label)} />
 
       <Connector />
 
@@ -274,14 +271,21 @@ function App() {
       <Connector />
 
       {/* Pricing / First Session Details */}
-      <Pricing onSelectPlan={setSelectedPlanId} />
+      {/* Clears any camp label / training days left over from an earlier pick, so a
+          monthly plan never shows (or emails) a camp's name. */}
+      <Pricing onSelectPlan={(planId) => selectPlan(planId)} />
 
       <Connector />
 
       {/* What Happens After */}
       <Roadmap />
 
-      <Payment initialPlanId={selectedPlanId} initialEventLabel={selectedEventLabel} onLoginRequired={handleLoginRequired} />
+      <Payment
+        initialPlanId={selectedPlanId}
+        initialEventLabel={selectedEventLabel}
+        initialDays={selectedDays}
+        onLoginRequired={handleLoginRequired}
+      />
 
       <Connector />
 

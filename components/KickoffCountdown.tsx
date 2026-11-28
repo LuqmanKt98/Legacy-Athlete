@@ -1,16 +1,16 @@
 import React, { useEffect, useState } from 'react';
 
 /**
- * Countdown to the preseason cohort start.
+ * Countdown to a program kickoff (currently the In-Season start).
  *
- * The pre-existing Countdown.tsx hardcoded a 2025 date and was never rendered;
- * this replaces it with a dated, self-retiring version. Once the cohort has
- * started the timer hides itself rather than sitting at zero or counting
- * negative — the hero is seasonal and will outlive the campaign.
+ * Dated and self-retiring: once the program has started the timer hides itself
+ * rather than sitting at zero or counting negative — the hero is seasonal and
+ * will outlive the campaign.
  */
-interface PreseasonCountdownProps {
-  /** Cohort start, in local time. */
+interface KickoffCountdownProps {
+  /** Kickoff moment (an absolute instant — pass an ISO string with an offset). */
   target: Date;
+  label: string;
   className?: string;
 }
 
@@ -23,7 +23,7 @@ const diffToParts = (ms: number): TimeLeft => ({
   seconds: Math.floor((ms / 1000) % 60),
 });
 
-const PreseasonCountdown: React.FC<PreseasonCountdownProps> = ({ target, className = '' }) => {
+const KickoffCountdown: React.FC<KickoffCountdownProps> = ({ target, label, className = '' }) => {
   const remaining = () => target.getTime() - Date.now();
   const [msLeft, setMsLeft] = useState<number>(remaining);
 
@@ -51,7 +51,7 @@ const PreseasonCountdown: React.FC<PreseasonCountdownProps> = ({ target, classNa
           <span className="absolute inline-flex h-full w-full rounded-full bg-orange-500 opacity-75 motion-safe:animate-ping" />
           <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-orange-500" />
         </span>
-        Preseason Kickoff Countdown
+        {label}
       </p>
 
       <div className="flex items-stretch justify-center gap-2 sm:gap-3">
@@ -72,4 +72,4 @@ const PreseasonCountdown: React.FC<PreseasonCountdownProps> = ({ target, classNa
   );
 };
 
-export default PreseasonCountdown;
+export default KickoffCountdown;

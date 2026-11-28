@@ -128,36 +128,28 @@ const Programs: React.FC = () => {
         <div id="weekly-schedule" className="schedule-container border-t border-stone-900 pt-20 scroll-mt-40">
             <div className="flex flex-col md:flex-row justify-between items-end mb-12">
                <div>
-                  <span className="text-[10px] tracking-[0.4em] text-orange-600 uppercase mb-4 block">Spring Schedule • 3/30 – 5/31</span>
+                  <span className="text-[10px] tracking-[0.4em] text-orange-600 uppercase mb-4 block">In-Season Schedule • Nov 30 – Feb 28</span>
                   <h3 className="font-athletic text-4xl md:text-5xl text-white">WEEKLY <span className="text-stone-500">SCHEDULE</span></h3>
                </div>
                <p className="text-stone-500 text-xs uppercase tracking-widest mt-6 md:mt-0">
-                 Most sessions run 90 minutes. Arrive 10 min early.
+                 Every session runs 90 minutes · Chicago time. Arrive 10 min early.
                </p>
             </div>
-            
+
             {/* Keep in sync with the bookable schedule in Firestore `schedule_templates`
-                (and the DEFAULT_SCHEDULE fallbacks in functions/src/index.ts + admin/seed.ts).
+                (and the DEFAULT_SCHEDULE fallbacks in functions/src/index.ts + admin/seed.ts,
+                plus IN_SEASON_DAYS in constants.tsx). Beginner and Elite sessions were
+                retired for the In-Season program (brief 2026-11-25).
                 This grid is display-only — it does not create bookable slots by itself. */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-px bg-stone-900 border border-stone-900 max-w-6xl mx-auto">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-stone-900 border border-stone-900 max-w-5xl mx-auto">
                {[
                  { day: 'MONDAY', sessions: [
-                   { time: '6:00 - 7:30 AM', focus: 'Elite Session', color: 'text-violet-400', dot: 'bg-violet-400' },
-                   { time: '4:30 - 5:30 PM', focus: 'Beginner Skills', color: 'text-sky-400', dot: 'bg-sky-400' },
-                   { time: '5:30 - 7:00 PM', focus: 'Skills + Performance', color: 'text-amber-500', dot: 'bg-amber-500' },
                    { time: '6:30 - 8:00 PM', focus: 'Skills + Performance', color: 'text-emerald-500', dot: 'bg-emerald-500' }
                  ]},
                  { day: 'TUESDAY', sessions: [
-                   { time: '4:30 - 5:30 PM', focus: 'Beginner Skills', color: 'text-sky-400', dot: 'bg-sky-400' },
-                   { time: '5:30 - 7:00 PM', focus: 'Skills + Performance', color: 'text-amber-500', dot: 'bg-amber-500' },
                    { time: '6:30 - 8:00 PM', focus: 'Skills + Performance', color: 'text-emerald-500', dot: 'bg-emerald-500' }
                  ]},
-                 { day: 'WEDNESDAY', sessions: [
-                   { time: '6:00 - 7:30 AM', focus: 'Elite Session', color: 'text-violet-400', dot: 'bg-violet-400' }
-                 ]},
                  { day: 'THURSDAY', sessions: [
-                   { time: '4:30 - 5:30 PM', focus: 'Beginner Skills', color: 'text-sky-400', dot: 'bg-sky-400' },
-                   { time: '5:30 - 7:00 PM', focus: 'Skills + Performance', color: 'text-amber-500', dot: 'bg-amber-500' },
                    { time: '6:30 - 8:00 PM', focus: 'Skills + Performance', color: 'text-emerald-500', dot: 'bg-emerald-500' }
                  ]},
                  { day: 'SATURDAY', sessions: [

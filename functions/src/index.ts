@@ -73,14 +73,83 @@ const COACH_CONTACT_EMAIL = "Mw@legacyathlete.fit";
 const COACH_NOTIFICATION_EMAILS = [COACH_CONTACT_EMAIL, "m.waite11@gmail.com"];
 
 // Training schedule (default fallback — used only when Firestore schedule_templates collection is empty)
-// Mon/Tue/Thu evenings + Saturday morning. Keep in sync with components/admin/seed.ts.
+// In-Season schedule (brief 2026-11-25): Mon/Tue/Thu 6:30–8:00 PM + Sat 9:00–10:30 AM,
+// Chicago time. Beginner and Elite sessions retired. Keep in sync with
+// components/admin/seed.ts, components/Programs.tsx and IN_SEASON_DAYS below.
 const DEFAULT_SCHEDULE = [
-  { day: 1, times: [{ h: 6, m: 0, focus: "Elite Session", duration: 90 }, { h: 16, m: 30, focus: "Beginner Skills", duration: 60 }, { h: 17, m: 30, focus: "Skills + Performance", duration: 90 }, { h: 18, m: 30, focus: "Skills + Performance", duration: 90 }] },
-  { day: 2, times: [{ h: 16, m: 30, focus: "Beginner Skills", duration: 60 }, { h: 17, m: 30, focus: "Skills + Performance", duration: 90 }, { h: 18, m: 30, focus: "Skills + Performance", duration: 90 }] },
-  { day: 3, times: [{ h: 6, m: 0, focus: "Elite Session", duration: 90 }] },
-  { day: 4, times: [{ h: 16, m: 30, focus: "Beginner Skills", duration: 60 }, { h: 17, m: 30, focus: "Skills + Performance", duration: 90 }, { h: 18, m: 30, focus: "Skills + Performance", duration: 90 }] },
+  { day: 1, times: [{ h: 18, m: 30, focus: "Skills + Performance", duration: 90 }] },
+  { day: 2, times: [{ h: 18, m: 30, focus: "Skills + Performance", duration: 90 }] },
+  { day: 4, times: [{ h: 18, m: 30, focus: "Skills + Performance", duration: 90 }] },
   { day: 6, times: [{ h: 9, m: 0, focus: "Skills + Performance", duration: 90 }] },
 ];
+
+// ─── 12-Week In-Season Refinement (Nov 30, 2026 – Feb 28, 2027) ───────────────
+// Client brief 2026-11-28: fixed-term, pay-in-full, one-time charge — no 8-week
+// multiplier, add-ons, discount stacking or renewal. Keep in sync with
+// IN_SEASON_TIERS / IN_SEASON_DAYS in constants.tsx (prices in PLAN_PRICES_CENTS).
+const IN_SEASON_NAME = "12-Week In-Season Refinement";
+const IN_SEASON_WINDOW = "Nov 30, 2026 – Feb 28, 2027";
+const IN_SEASON_TIERS: Record<string, { perWeek: number; visits: number; hours: number; label: string }> = {
+  "inseason-1x": { perWeek: 1, visits: 12, hours: 18, label: "1x per week" },
+  "inseason-2x": { perWeek: 2, visits: 24, hours: 36, label: "2x per week" },
+  "inseason-3x": { perWeek: 3, visits: 36, hours: 54, label: "3x per week" },
+  "inseason-4x": { perWeek: 4, visits: 48, hours: 72, label: "4x per week" },
+};
+// Selectable recurring days, in schedule order.
+const IN_SEASON_DAYS: Record<string, string> = {
+  mon: "Mon 6:30–8:00 PM",
+  tue: "Tue 6:30–8:00 PM",
+  thu: "Thu 6:30–8:00 PM",
+  sat: "Sat 9:00–10:30 AM",
+};
+
+const isInSeasonPlan = (id: string) => Object.prototype.hasOwnProperty.call(IN_SEASON_TIERS, id);
+
+/** Validates the parent's recurring-day pick: exactly `perWeek` distinct known days. */
+function normalizeInSeasonDays(raw: unknown, perWeek: number): string[] | null {
+  if (!Array.isArray(raw)) return null;
+  const order = Object.keys(IN_SEASON_DAYS);
+  const days = Array.from(new Set(raw.map((d) => String(d))));
+  if (days.length !== perWeek || days.some((d) => !order.includes(d))) return null;
+  return days.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+}
+
+/** Receipt / notification rows for an In-Season purchase. */
+function inSeasonDetailRows(planId: string, days: string[]): Array<[string, string]> {
+  const tier = IN_SEASON_TIERS[planId];
+  return [
+    ["Visits", `${tier.visits} coached sessions · ${tier.hours} hours`],
+    ["Training Days", days.map((d) => IN_SEASON_DAYS[d] || d).join(" · ") || "—"],
+    ["Season", IN_SEASON_WINDOW],
+  ];
+}
+
+/**
+ * Owner settings in Firestore `schedule_meta/in_season` (public read, admin write) —
+ * the same doc the site reads, so one edit updates both:
+ *   salesOpen   — package checkout allowed (false until owner sign-off on closures + terms)
+ *   closures    — YYYY-MM-DD dates with no training; hidden from session booking
+ *   taxIncluded — package price is the total charged (default true, per the brief)
+ * Fails closed: a missing doc or read error keeps sales shut.
+ */
+interface InSeasonConfig { salesOpen: boolean; closures: string[]; taxIncluded: boolean; }
+
+async function loadInSeasonConfig(): Promise<InSeasonConfig> {
+  try {
+    const snap = await db.collection("schedule_meta").doc("in_season").get();
+    const d = (snap.data() || {}) as any;
+    return {
+      salesOpen: d.salesOpen === true,
+      closures: Array.isArray(d.closures)
+        ? d.closures.filter((x: unknown) => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x))
+        : [],
+      taxIncluded: d.taxIncluded !== false,
+    };
+  } catch (e) {
+    console.error("[inSeason] config read failed, keeping sales closed:", e);
+    return { salesOpen: false, closures: [], taxIncluded: true };
+  }
+}
 
 interface ScheduleSlot { h: number; m: number; focus: string; duration: number; }
 interface ScheduleDay { day: number; times: ScheduleSlot[]; active?: boolean; }
@@ -401,9 +470,13 @@ function buildWelcomeEmail(email: string, displayName?: string): string {
 </html>`;
 }
 
-function buildPlanPurchaseEmail(email: string, planName: string, amount: number, transactionId: string, addons: string[], is8Week: boolean): string {
+/** Optional receipt details for fixed-term products (e.g. In-Season visits/days). */
+interface PlanEmailDetails { duration?: string; rows?: Array<[string, string]>; }
+
+function buildPlanPurchaseEmail(email: string, planName: string, amount: number, transactionId: string, addons: string[], is8Week: boolean, details?: PlanEmailDetails): string {
   const addonLines = addons.length > 0 ? addons.map(a => `<div class="detail-row"><span class="detail-label">Add-on</span><span class="detail-value">${a}</span></div>`).join("") : "";
-  const durationLabel = is8Week ? "8-Week Bundle (2 Months)" : "Monthly";
+  const detailLines = (details?.rows || []).map(([label, value]) => `<div class="detail-row"><span class="detail-label">${label}</span><span class="detail-value">${value}</span></div>`).join("");
+  const durationLabel = details?.duration || (is8Week ? "8-Week Bundle (2 Months)" : "Monthly");
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -441,6 +514,7 @@ function buildPlanPurchaseEmail(email: string, planName: string, amount: number,
     <p class="greeting">Your plan is active. Here's your receipt:</p>
     <div class="detail-row"><span class="detail-label">Plan</span><span class="detail-value plan-badge">${planName}</span></div>
     ${addonLines}
+    ${detailLines}
     <div class="detail-row"><span class="detail-label">Duration</span><span class="detail-value">${durationLabel}</span></div>
     <div class="detail-row"><span class="detail-label">Amount Paid</span><span class="detail-value amount">$${amount.toFixed(2)}</span></div>
     <div class="detail-row"><span class="detail-label">Date</span><span class="detail-value">${new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}</span></div>
@@ -458,8 +532,10 @@ function buildPlanPurchaseEmail(email: string, planName: string, amount: number,
 </html>`;
 }
 
-function buildCoachPlanEmail(userEmail: string, planName: string, amount: number, transactionId: string, addons: string[], is8Week: boolean): string {
+function buildCoachPlanEmail(userEmail: string, planName: string, amount: number, transactionId: string, addons: string[], is8Week: boolean, details?: PlanEmailDetails): string {
   const addonText = addons.length > 0 ? addons.join(", ") : "None";
+  const detailLines = (details?.rows || []).map(([label, value]) => `<div class="row"><span class="lbl">${label}</span><span class="val">${value}</span></div>`).join("");
+  const durationLabel = details?.duration || (is8Week ? "8-Week Bundle (2 Months)" : "Monthly");
   return `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8">
@@ -485,7 +561,8 @@ function buildCoachPlanEmail(userEmail: string, planName: string, amount: number
     <div class="row"><span class="lbl">Athlete Email</span><span class="val">${userEmail}</span></div>
     <div class="row"><span class="lbl">Plan</span><span class="val" style="color:#ea580c;">${planName}</span></div>
     <div class="row"><span class="lbl">Add-ons</span><span class="val">${addonText}</span></div>
-    <div class="row"><span class="lbl">Duration</span><span class="val">${is8Week ? "8-Week Bundle (2 Months)" : "Monthly"}</span></div>
+    ${detailLines}
+    <div class="row"><span class="lbl">Duration</span><span class="val">${durationLabel}</span></div>
     <div class="row"><span class="lbl">Amount</span><span class="val" style="color:#22c55e;">$${amount.toFixed(2)}</span></div>
     <div class="row"><span class="lbl">Date</span><span class="val">${new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}</span></div>
     <div class="row" style="border-bottom:none;"><span class="lbl">Transaction ID</span><span class="mono">${transactionId}</span></div>
@@ -626,7 +703,7 @@ function buildChallengeLeadConfirmationEmail(parentName: string, athleteName: st
   return `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>8-Week Preseason Challenge – Legacy Athlete</title>
+<title>${IN_SEASON_NAME} – Legacy Athlete</title>
 <style>
   body { margin:0; padding:0; background:#000; font-family:'Helvetica Neue',Arial,sans-serif; }
   .container { max-width:560px; margin:0 auto; background:#0a0a0a; border:1px solid #1c1917; }
@@ -650,21 +727,21 @@ function buildChallengeLeadConfirmationEmail(parentName: string, athleteName: st
   <div class="header">
     <div class="logo">Legacy Athlete</div>
     <h1 class="headline">YOU'RE ON<br>THE LIST.</h1>
-    <div class="badge">✓ 8-Week Preseason Challenge</div>
+    <div class="badge">✓ ${IN_SEASON_NAME}</div>
   </div>
   <div class="body-section">
-    <p class="greeting">Hey ${parentName}, thanks for your interest — we've got ${who} down for the 8-Week Preseason Challenge. Coach Mark will reach out personally to get you set up.</p>
-    <div class="row"><span class="lbl">Program</span><span class="val">8-Week Preseason Challenge</span></div>
-    <div class="row"><span class="lbl">Dates</span><span class="val">Sept 14 – Nov 8, 2026</span></div>
+    <p class="greeting">Hey ${parentName}, thanks for your interest — we've got ${who} down for the ${IN_SEASON_NAME}. Coach Mark will reach out personally to get you set up.</p>
+    <div class="row"><span class="lbl">Program</span><span class="val">${IN_SEASON_NAME}</span></div>
+    <div class="row"><span class="lbl">Dates</span><span class="val">${IN_SEASON_WINDOW}</span></div>
     <div class="row"><span class="lbl">Ages</span><span class="val">11–18 · All Levels</span></div>
-    <div class="row" style="border-bottom:none;"><span class="lbl">Format</span><span class="val">1x, 2x or 3x per week</span></div>
+    <div class="row" style="border-bottom:none;"><span class="lbl">Format</span><span class="val">1x, 2x, 3x or 4x per week · 90-minute visits</span></div>
   </div>
   <div class="cta-section">
-    <p style="color:#a8a29e;font-size:13px;margin:0 0 20px;">Want to lock your spot in now? You can enroll directly and choose your training frequency.</p>
-    <a href="${baseUrl}/#preseason" class="cta-btn">View the Challenge</a>
+    <p style="color:#a8a29e;font-size:13px;margin:0 0 20px;">See all four training frequencies, the season schedule and pricing.</p>
+    <a href="${baseUrl}/#in-season" class="cta-btn">View the Packages</a>
   </div>
   <div class="footer">
-    <p class="footer-text">© Legacy Athlete · Pilsen, Chicago.<br>You're receiving this because you requested details about the 8-Week Preseason Challenge.</p>
+    <p class="footer-text">© Legacy Athlete · Pilsen, Chicago.<br>You're receiving this because you requested details about the ${IN_SEASON_NAME}.</p>
   </div>
 </div>
 </body>
@@ -700,7 +777,7 @@ function buildCoachChallengeLeadEmail(parentName: string, email: string, phone: 
     <div class="row"><span class="lbl">Interested In</span><span class="val" style="color:#ea580c;">${frequency || "Not specified"}</span></div>
     <div class="row" style="border-bottom:none;"><span class="lbl">Source</span><span class="val">${source}</span></div>
   </div>
-  <div class="f"><p>Legacy Athlete — 8-Week Preseason Challenge lead. Follow up fast: paid-ad leads convert best within the first hour.</p></div>
+  <div class="f"><p>Legacy Athlete — ${IN_SEASON_NAME} lead (/challenge page). Follow up fast: paid-ad leads convert best within the first hour.</p></div>
 </div>
 </body>
 </html>`;
@@ -839,11 +916,14 @@ export const getSessions = functions.https.onRequest((req, res) => {
       const sessions: any[] = [];
 
       const scheduleData = await loadScheduleFromFirestore();
+      // Owner-set closures (e.g. the In-Season off week) — no sessions on those dates.
+      const { closures } = await loadInSeasonConfig();
 
       for (let i = 0; i < 14; i++) {
         const currentDateCST = addDays(todayCST, i);
         const dayOfWeek = currentDateCST.getDay();
         const daySchedule = scheduleData.find((s) => s.day === dayOfWeek);
+        if (closures.includes(format(currentDateCST, "yyyy-MM-dd"))) continue;
 
         if (daySchedule) {
           for (const time of daySchedule.times) {
@@ -907,17 +987,17 @@ const PLAN_PRICES_CENTS: Record<string, number> = {
   "camp-early-bird": 22900,   // $229
   "camp-day-pass":    6500,   // $65
   "end-summer-camp":  6500,   // $65 — the single camp product, shared by all Holiday Camp dates
-  "fall-3v3":        19500,   // $195 — Fall 3v3 League standalone, 6-week flat enrollment
 
-  // ── 8-Week Preseason Bundle (Sept 14 – Nov 8) ────────────────────────────────
-  // Three training frequencies. The "-league" variants bundle the Fall 3v3 Prep
-  // League at $135 instead of its $195 standalone price.
-  "preseason-1x":        31900,  // $319
-  "preseason-1x-league": 45400,  // $319 + $135
-  "preseason-2x":        46900,  // $469
-  "preseason-2x-league": 60400,  // $469 + $135
-  "preseason-3x":        54900,  // $549
-  "preseason-3x-league": 68400,  // $549 + $135
+  // Fall 3v3 League ($195) and the 8-Week Preseason bundle (preseason-*) retired
+  // 2026-11-25 — removed so they can no longer be bought. Past purchases are stored
+  // by plan name, so nothing historical depends on these ids.
+
+  // ── 12-Week In-Season Refinement (Nov 30, 2026 – Feb 28, 2027) ───────────────
+  // One-time prices from the 2026-11-28 brief; 12 / 24 / 36 / 48 visits.
+  "inseason-1x":     47900,   // $479
+  "inseason-2x":     67900,   // $679
+  "inseason-3x":     79900,   // $799
+  "inseason-4x":     92900,   // $929
 };
 
 const PERFORMANCE_ADDON_CENTS: Record<string, number> = {
@@ -953,6 +1033,15 @@ async function calculatePlanAmountCents(planId: string, addPerformance: boolean,
   }
 
   if (!base) throw new Error(`Unknown plan: ${planId}`);
+
+  // In-Season packages are fixed-term and pay-in-full: no add-on, no 8-week
+  // multiplier, no discount stacking. The price is the total unless the owner
+  // config says tax should be added on top.
+  if (isInSeasonPlan(planId)) {
+    const { taxIncluded } = await loadInSeasonConfig();
+    return taxIncluded ? base : base + Math.round(base * 0.1025);
+  }
+
   const perf = (addPerformance && planId !== "performance-solo")
     ? (planId === "drop-in" ? perfDropIn : perfDefault)
     : 0;
@@ -1067,7 +1156,7 @@ export const createPaymentIntent = functions.https.onRequest((req, res) => {
     const decoded = await verifyFirebaseToken(req);
     if (!decoded) { res.status(401).json({ error: "Unauthorized" }); return; }
 
-    const { type, planId, addPerformance = false, is8Week = false, sessionId, athleteName } = req.body;
+    const { type, planId, addPerformance = false, is8Week = false, sessionId, athleteName, selectedDays } = req.body;
 
     try {
       const stripe = initStripe();
@@ -1091,18 +1180,37 @@ export const createPaymentIntent = functions.https.onRequest((req, res) => {
       } else if (type === "plan") {
         // Plan / subscription purchase — price calculated server-side
         if (!planId) { res.status(400).json({ error: "planId is required for plan purchases" }); return; }
+
+        // ── In-Season package: owner sign-off gate + recurring-day validation ──
+        let inSeasonMeta: Record<string, string> = {};
+        if (isInSeasonPlan(String(planId))) {
+          const { salesOpen } = await loadInSeasonConfig();
+          if (!salesOpen) {
+            res.status(403).json({ error: "In-Season enrollment isn't open yet. Please check back soon." }); return;
+          }
+          const tier = IN_SEASON_TIERS[String(planId)];
+          const days = normalizeInSeasonDays(selectedDays, tier.perWeek);
+          if (!days) {
+            res.status(400).json({ error: `Please choose exactly ${tier.perWeek} training day${tier.perWeek === 1 ? "" : "s"}.` }); return;
+          }
+          inSeasonMeta = { selectedDays: days.join(","), visits: String(tier.visits) };
+        }
+
         try {
           amount = await calculatePlanAmountCents(String(planId), Boolean(addPerformance), Boolean(is8Week));
         } catch {
           res.status(400).json({ error: "Invalid plan configuration" }); return;
         }
+        const inSeason = isInSeasonPlan(String(planId));
         metadata = {
           type:          "plan",
           planId:        String(planId),
-          addPerformance: String(addPerformance),
-          is8Week:       String(is8Week),
+          // In-Season ignores add-ons and the 8-week multiplier — record what was charged.
+          addPerformance: String(inSeason ? false : addPerformance),
+          is8Week:       String(inSeason ? false : is8Week),
           email:         decoded.email || "",
           userId:        decoded.uid,
+          ...inSeasonMeta,
         };
 
       } else {
@@ -1419,6 +1527,13 @@ export const confirmPlanPurchase = functions.https.onRequest((req, res) => {
         res.status(402).json({ error: "Payment not confirmed by Stripe. Status: " + paymentIntent.status }); return;
       }
 
+      // The PaymentIntent must belong to the caller (createPaymentIntent stamps the
+      // payer's uid) — stops one account claiming another account's payment.
+      const piMeta = paymentIntent.metadata || {};
+      if (piMeta.userId && piMeta.userId !== decoded.uid) {
+        res.status(403).json({ error: "Payment does not belong to this account" }); return;
+      }
+
       // ── Idempotency: don't send duplicate emails / re-record the purchase ─
       const purchaseRef = db.collection("plan_purchases").doc(transactionId);
       const existingPurchase = await purchaseRef.get();
@@ -1428,17 +1543,39 @@ export const confirmPlanPurchase = functions.https.onRequest((req, res) => {
         return;
       }
 
+      // In-Season: plan, visits and days come from the PI metadata the server set at
+      // creation — never from the client — so the record matches what was charged.
+      const inSeasonPlanId = isInSeasonPlan(piMeta.planId || "") ? piMeta.planId : null;
+      const inSeasonDays = inSeasonPlanId ? String(piMeta.selectedDays || "").split(",").filter(Boolean) : [];
+      const recordPlanName = inSeasonPlanId
+        ? `${IN_SEASON_NAME} (${IN_SEASON_TIERS[inSeasonPlanId].label})`
+        : String(planName);
+      const emailDetails = inSeasonPlanId
+        ? { duration: `12 weeks · ${IN_SEASON_WINDOW} · One-time, no auto-renewal`, rows: inSeasonDetailRows(inSeasonPlanId, inSeasonDays) }
+        : undefined;
+      const recordAddons = inSeasonPlanId ? [] : addons;
+      const recordIs8Week = inSeasonPlanId ? false : Boolean(is8Week);
+
       // ── Record the purchase in Firestore ──────────────────────────────────
       await purchaseRef.set({
         paymentIntentId: transactionId,
         userId:    decoded.uid,
         email:     String(email).toLowerCase().trim(),
-        planName:  String(planName),
+        planName:  recordPlanName,
         amount:    paymentIntent.amount, // use Stripe's authoritative amount
-        addons,
-        is8Week:   Boolean(is8Week),
+        addons:    recordAddons,
+        is8Week:   recordIs8Week,
         purchasedAt: admin.firestore.FieldValue.serverTimestamp(),
         status:    "confirmed",
+        // Visit entitlement — granted once per succeeded PaymentIntent (doc id = PI id).
+        ...(inSeasonPlanId ? {
+          planId:       inSeasonPlanId,
+          visits:       IN_SEASON_TIERS[inSeasonPlanId].visits,
+          hours:        IN_SEASON_TIERS[inSeasonPlanId].hours,
+          selectedDays: inSeasonDays,
+          season:       IN_SEASON_WINDOW,
+          autoRenew:    false,
+        } : {}),
       });
 
       const resend = initResend();
@@ -1448,16 +1585,16 @@ export const confirmPlanPurchase = functions.https.onRequest((req, res) => {
       await resend.emails.send({
         from: "Legacy Athlete <bookings@legacyathlete.fit>",
         to: [String(email).toLowerCase().trim()],
-        subject: `✅ Enrollment Confirmed – ${planName}`,
-        html: buildPlanPurchaseEmail(String(email).toLowerCase().trim(), planName, authorativeAmount, transactionId, addons, Boolean(is8Week)),
+        subject: `✅ Enrollment Confirmed – ${recordPlanName}`,
+        html: buildPlanPurchaseEmail(String(email).toLowerCase().trim(), recordPlanName, authorativeAmount, transactionId, recordAddons, recordIs8Week, emailDetails),
       });
 
       // Coach notification
       await resend.emails.send({
         from: "Legacy Athlete Plans <bookings@legacyathlete.fit>",
         to: COACH_NOTIFICATION_EMAILS,
-        subject: `💳 New Plan Purchase: ${email} – ${planName}`,
-        html: buildCoachPlanEmail(String(email).toLowerCase().trim(), planName, authorativeAmount, transactionId, addons, Boolean(is8Week)),
+        subject: `💳 New Plan Purchase: ${email} – ${recordPlanName}`,
+        html: buildCoachPlanEmail(String(email).toLowerCase().trim(), recordPlanName, authorativeAmount, transactionId, recordAddons, recordIs8Week, emailDetails),
       });
 
       res.json({ success: true, message: "Plan purchase emails sent." });
@@ -1602,7 +1739,7 @@ export const submitAssessment = functions.https.onRequest((req, res) => {
 });
 
 // ─── FUNCTION 6c: submitChallengeLead ────────────────────────────────────────
-// Lead capture for the 8-Week Preseason Challenge ad campaign. Deliberately the
+// Lead capture for the /challenge ad page (12-Week In-Season Refinement).  Deliberately the
 // lowest-friction endpoint on the site: no auth, no payment, and only name +
 // email are required — cold traffic from paid ads abandons anything longer.
 //
@@ -1655,7 +1792,7 @@ export const submitChallengeLead = functions.https.onRequest((req, res) => {
         await resend.emails.send({
           from: "Legacy Athlete <bookings@legacyathlete.fit>",
           to: [safeEmail],
-          subject: "You're in — 8-Week Preseason Challenge details inside",
+          subject: `You're in — ${IN_SEASON_NAME} details inside`,
           html: buildChallengeLeadConfirmationEmail(safeParentName, safeAthleteName),
         });
         await resend.emails.send({
@@ -1910,6 +2047,7 @@ export const stripeWebhook = functions.https.onRequest(async (req, res) => {
           const existingPlan = await planRef.get();
           if (!existingPlan.exists && email) {
             console.log(`[webhook] Recording plan purchase as fallback for PI ${pi.id}`);
+            const inSeasonTier = isInSeasonPlan(planId || "") ? IN_SEASON_TIERS[planId] : null;
             await planRef.set({
               paymentIntentId: pi.id,
               userId:    userId || "",
@@ -1921,6 +2059,16 @@ export const stripeWebhook = functions.https.onRequest(async (req, res) => {
               purchasedAt: admin.firestore.FieldValue.serverTimestamp(),
               status:    "confirmed",
               created_by: "webhook",
+              // Same In-Season entitlement fields confirmPlanPurchase writes (doc id = PI id,
+              // so whichever path runs first, the visits are granted exactly once).
+              ...(inSeasonTier ? {
+                planName:     `${IN_SEASON_NAME} (${inSeasonTier.label})`,
+                visits:       inSeasonTier.visits,
+                hours:        inSeasonTier.hours,
+                selectedDays: String(pi.metadata.selectedDays || "").split(",").filter(Boolean),
+                season:       IN_SEASON_WINDOW,
+                autoRenew:    false,
+              } : {}),
             });
           }
         }

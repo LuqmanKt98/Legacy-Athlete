@@ -4,6 +4,7 @@ import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Calendar, Clock, Check, ArrowRight, Sun } from 'lucide-react';
 import { scrollToSection } from '../lib/scrollToSection';
+import { upcomingCamps } from '../constants';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -14,33 +15,12 @@ interface HolidayCampsProps {
 }
 
 // All dates share one flat-rate plan — see PLAN_PRICES_CENTS["end-summer-camp"] in
-// functions/src/index.ts. Add a new date here only; no backend change needed unless
-// the price itself changes.
+// functions/src/index.ts. Add a new date to HOLIDAY_CAMPS in constants.tsx only; no
+// backend change needed unless the price itself changes.
 const EVENT_PLAN_ID = 'end-summer-camp';
 // $65 since 2026-08-25 ("make only one camp option for $65"). Must match
 // PLAN_PRICES_CENTS["end-summer-camp"] and the Firestore `packages` doc.
 const PRICE = 65;
-
-interface Camp {
-  id: string;
-  name: string;
-  date: string; // display string, matches client brief exactly
-}
-
-// Client-provided list (brief, 2026-07-28) — aligned to 2026–2027 CPS holidays/breaks.
-const CAMPS: Camp[] = [
-  { id: 'labor-day', name: 'Labor Day Camp', date: 'Monday, September 7, 2026' },
-  { id: 'indigenous-peoples-day', name: "Indigenous Peoples' Day Camp", date: 'Monday, October 12, 2026' },
-  { id: 'parent-teacher-nov', name: 'Parent-Teacher Conference Camp', date: 'Monday, November 2, 2026' },
-  { id: 'general-election-day', name: 'General Election Day Camp', date: 'Tuesday, November 3, 2026' },
-  { id: 'thanksgiving-break', name: 'Thanksgiving Break Camp', date: 'Wednesday, November 25, 2026' },
-  { id: 'winter-break', name: 'Winter Break Camp', date: 'Monday, December 21, 2026' },
-  { id: 'mlk-day', name: 'Martin Luther King Jr. Day Camp', date: 'Monday, January 18, 2027' },
-  { id: 'presidents-day', name: "Presidents' Day Camp", date: 'Monday, February 15, 2027' },
-  { id: 'spring-break', name: 'Spring Break Camp', date: 'Monday, March 22, 2027' },
-  { id: 'parent-teacher-apr', name: 'Parent-Teacher Conference Camp', date: 'Monday, April 12, 2027' },
-  { id: 'memorial-day', name: 'Memorial Day Camp', date: 'Monday, May 31, 2027' },
-];
 
 const INCLUDED = [
   'Full-day skill + performance training',
@@ -53,8 +33,11 @@ const HolidayCamps: React.FC<HolidayCampsProps> = ({ onSelectCamp }) => {
   const sectionRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const detailRef = useRef<HTMLDivElement>(null);
-  const [selectedId, setSelectedId] = useState<string>(CAMPS[0].id);
-  const selectedCamp = CAMPS.find(c => c.id === selectedId) ?? CAMPS[0];
+  // Past camps drop off automatically (Chicago date), so the list never advertises
+  // a day that has already happened.
+  const [camps] = useState(() => upcomingCamps());
+  const [selectedId, setSelectedId] = useState<string>(camps[0]?.id ?? '');
+  const selectedCamp = camps.find(c => c.id === selectedId) ?? camps[0];
 
   useEffect(() => {
     const ctx = gsap.context(() => {
@@ -81,9 +64,13 @@ const HolidayCamps: React.FC<HolidayCampsProps> = ({ onSelectCamp }) => {
   }, [selectedId]);
 
   const handleRSVP = () => {
+    if (!selectedCamp) return;
     onSelectCamp(EVENT_PLAN_ID, `${selectedCamp.name} — ${selectedCamp.date}`);
     scrollToSection('payment');
   };
+
+  // Every listed camp has passed — hide the section rather than show an empty picker.
+  if (!selectedCamp) return null;
 
   return (
     <section
@@ -108,7 +95,7 @@ const HolidayCamps: React.FC<HolidayCampsProps> = ({ onSelectCamp }) => {
 
         {/* Camp list */}
         <div ref={listRef} className="grid grid-cols-1 gap-4 mb-16">
-          {CAMPS.map((camp) => {
+          {camps.map((camp) => {
             const active = camp.id === selectedId;
             return (
               <button

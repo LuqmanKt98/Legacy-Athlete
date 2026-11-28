@@ -1,31 +1,30 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { gsap } from 'gsap';
-import { Menu, X, MessageCircle, MapPin, Clock, Smartphone, ArrowUpRight, Flame, CalendarDays, Sun } from 'lucide-react';
-import { ATHLETE_APP_URL } from '../constants';
+import { Menu, X, MessageCircle, MapPin, Clock, Smartphone, ArrowUpRight, CalendarDays, Sun } from 'lucide-react';
+import { ATHLETE_APP_URL, upcomingCamps } from '../constants';
 import { scrollToSection } from '../lib/scrollToSection';
 
-// Three announcements share one strip rather than stacking three bars — the fixed
-// header is already ~150px on mobile and a third bar would eat the hero.
+// Announcements share one rotating strip rather than stacking bars — the fixed
+// header is already ~150px on mobile and extra bars would eat the hero.
+// The camp slot always names the next upcoming camp, so it can't go stale.
+const nextCamp = upcomingCamps()[0];
 const ANNOUNCEMENTS = [
   {
-    id: 'preseason',
+    id: 'in-season',
     icon: CalendarDays,
-    text: '8-Week Preseason Bundle — Sept 14 to Nov 8',
-    cta: 'Enroll Now',
+    text: '12-Week In-Season Refinement — Nov 30 to Feb 28',
+    cta: 'See Packages',
   },
-  {
-    id: 'fall-3v3',
-    icon: Flame,
-    text: 'Fall 3v3 League — Season Prep Active',
-    cta: 'Register Now',
-  },
-  {
-    id: 'holiday-camps',
-    icon: Sun,
-    text: 'Labor Day Camp — Monday, September 7',
-    cta: 'Reserve a Spot',
-  },
+  ...(nextCamp
+    ? [{
+        id: 'holiday-camps',
+        icon: Sun,
+        // "Monday, December 21, 2026" → "Monday, December 21"
+        text: `${nextCamp.name} — ${nextCamp.date.replace(/, \d{4}$/, '')}`,
+        cta: 'Reserve a Spot',
+      }]
+    : []),
 ];
 
 const ROTATE_MS = 5000;
@@ -84,9 +83,9 @@ const Navbar: React.FC<NavbarProps> = ({ onPortalClick, onLoginClick, isLoggedIn
   return (
     <>
       <div ref={wrapRef} className="fixed top-0 left-0 w-full z-50 backdrop-blur-sm bg-black/10">
-        {/* Announcement strip — preseason bundle, 3v3 league and Labor Day camp,
-            each linking to its own section. Rotates so all three get the top slot
-            without tripling the header height. */}
+        {/* Announcement strip — In-Season package and the next holiday camp, each
+            linking to its own section. Rotates so each gets the top slot without
+            stacking the header height. */}
         <div className="relative w-full bg-gradient-to-r from-orange-600 to-blue-600">
           {ANNOUNCEMENTS.map((a, i) => {
             const Icon = a.icon;

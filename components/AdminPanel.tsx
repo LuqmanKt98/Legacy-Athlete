@@ -481,7 +481,7 @@ const AdminPanel: React.FC = () => {
                 <div className="bg-stone-950 border border-stone-800">
                   <div className="flex justify-between items-center px-8 py-6 border-b border-stone-900">
                     <div>
-                      <h2 className="font-athletic text-lg tracking-widest text-white">8-WEEK CHALLENGE LEADS</h2>
+                      <h2 className="font-athletic text-lg tracking-widest text-white">CHALLENGE PAGE LEADS</h2>
                       <p className="text-[9px] text-stone-600 uppercase tracking-widest mt-1">
                         From the /challenge ad landing page
                       </p>

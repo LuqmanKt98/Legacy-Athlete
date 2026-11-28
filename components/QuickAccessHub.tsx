@@ -27,9 +27,9 @@ const QuickAccessHub: React.FC<QuickAccessHubProps> = ({ isLoggedIn, onMemberAre
   const cards: QuickCard[] = [
     {
       icon: <Award className="w-6 h-6" />,
-      title: '8-Wk Preseason',
-      desc: 'Complete package (Sept 14 – Nov 8)',
-      onClick: () => scrollTo('preseason'),
+      title: '12-Wk In-Season',
+      desc: 'Pay-in-full package (Nov 30 – Feb 28)',
+      onClick: () => scrollTo('in-season'),
       highlight: true,
     },
     {
