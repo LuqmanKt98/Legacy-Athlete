@@ -8,26 +8,35 @@ import {
   IN_SEASON_INCLUDED,
   IN_SEASON_NAME,
   IN_SEASON_TIERS,
-  TrainingDayId,
+  chicagoIsoDate,
+  dayById,
   inSeasonPerVisit,
   inSeasonPrice,
   inSeasonSavings,
+  slotById,
 } from '../constants';
 import { useInSeasonConfig } from '../hooks/useInSeasonConfig';
-import { formatDayList, formatIsoShort, seasonDatesFor, sortDayIds } from '../lib/inSeason';
+import { formatClosures, formatIsoShort, formatSlotList, seasonDatesFor, slotsValid, sortSlotIds } from '../lib/inSeason';
 import { scrollToSection } from '../lib/scrollToSection';
+import GymLocation from './GymLocation';
 
 gsap.registerPlugin(ScrollTrigger);
 
 interface InSeasonRefinementProps {
-  /** Hands the chosen package, its receipt label and the recurring training days to
-   *  checkout. The server re-validates all three before creating a payment. */
-  onEnroll: (planId: string, eventLabel: string, days: TrainingDayId[]) => void;
+  /** Hands the chosen package, its receipt label and the recurring session slots
+   *  (e.g. "mon-1730") to checkout. The server re-validates all three before
+   *  creating a payment. */
+  onEnroll: (planId: string, eventLabel: string, slots: string[]) => void;
 }
 
 const IL_TAX_RATE = 0.1025;
 const money = (n: number) => `$${n.toFixed(2).replace(/\.00$/, '')}`;
-const ALL_DAY_IDS = IN_SEASON_DAYS.map((d) => d.id);
+/** The original package time for each day (6:30 PM weekdays, 9:00 AM Saturday). */
+const defaultSlotFor = (dayIndex: number) => {
+  const d = IN_SEASON_DAYS[dayIndex];
+  return d.slots[d.slots.length - 1].id;
+};
+const dayOf = (slotId: string) => slotById(slotId)?.day;
 
 const InSeasonRefinement: React.FC<InSeasonRefinementProps> = ({ onEnroll }) => {
   const sectionRef = useRef<HTMLDivElement>(null);
@@ -39,20 +48,30 @@ const InSeasonRefinement: React.FC<InSeasonRefinementProps> = ({ onEnroll }) => 
   const [selectedId, setSelectedId] = useState(
     IN_SEASON_TIERS.find((t) => t.featured)?.id ?? IN_SEASON_TIERS[0].id
   );
-  const [days, setDays] = useState<TrainingDayId[]>([]);
+  // One slot per chosen day, in the order they were picked.
+  const [slots, setSlots] = useState<string[]>([]);
 
   const tier = IN_SEASON_TIERS.find((t) => t.id === selectedId) ?? IN_SEASON_TIERS[0];
   const allDays = tier.perWeek >= IN_SEASON_DAYS.length;
-  const chosenDays = allDays ? ALL_DAY_IDS : days;
-  const daysComplete = chosenDays.length === tier.perWeek;
+  const daysComplete = slotsValid(slots, tier.perWeek);
 
   const price = inSeasonPrice(tier);
   const tax = config.taxIncluded ? 0 : price * IL_TAX_RATE;
   const total = price + tax;
+  const today = chicagoIsoDate();
 
-  // Dropping to a lower frequency keeps the earliest picks rather than clearing them.
+  // Lower frequency keeps the earliest picks; 4x fills every day (6:30 / 9:00 by
+  // default, times still changeable).
   useEffect(() => {
-    setDays((prev) => (prev.length > tier.perWeek ? prev.slice(0, tier.perWeek) : prev));
+    setSlots((prev) => {
+      let next = prev.slice(0, tier.perWeek);
+      if (tier.perWeek >= IN_SEASON_DAYS.length) {
+        IN_SEASON_DAYS.forEach((d, i) => {
+          if (!next.some((id) => dayOf(id) === d.id)) next = [...next, defaultSlotFor(i)];
+        });
+      }
+      return next;
+    });
   }, [tier.perWeek]);
 
   // Slide only — never fade from opacity:0. This section is a jump target (hero CTA,
@@ -82,10 +101,14 @@ const InSeasonRefinement: React.FC<InSeasonRefinementProps> = ({ onEnroll }) => 
     }
   };
 
-  const toggleDay = (id: TrainingDayId) => {
-    if (allDays) return;
-    setDays((prev) => {
-      if (prev.includes(id)) return prev.filter((d) => d !== id);
+  /** Pick a time: switches that day's time, adds a new day, or (tapping the
+   *  selected time again) removes the day — unless 4x, which keeps every day. */
+  const pickSlot = (id: string) => {
+    const day = dayOf(id);
+    setSlots((prev) => {
+      if (prev.includes(id)) return allDays ? prev : prev.filter((x) => x !== id);
+      const sameDay = prev.find((x) => dayOf(x) === day);
+      if (sameDay) return prev.map((x) => (x === sameDay ? id : x));
       if (prev.length >= tier.perWeek) return prev;
       return [...prev, id];
     });
@@ -93,11 +116,18 @@ const InSeasonRefinement: React.FC<InSeasonRefinementProps> = ({ onEnroll }) => 
 
   const handleCheckout = () => {
     if (!config.salesOpen || !daysComplete) return;
-    onEnroll(tier.id, `${IN_SEASON_NAME} (${tier.frequency})`, sortDayIds(chosenDays));
+    onEnroll(tier.id, `${IN_SEASON_NAME} (${tier.frequency})`, sortSlotIds(slots));
     scrollToSection('payment');
   };
 
-  const selectedDayObjs = IN_SEASON_DAYS.filter((d) => chosenDays.includes(d.id));
+  const pickedDays = sortSlotIds(slots).map((id) => dayById(dayOf(id)!));
+  const dateRows = pickedDays.map((d) => {
+    const left = seasonDatesFor(d.weekday, config.closures, today);
+    const full = seasonDatesFor(d.weekday, config.closures).length;
+    return { d, left, passed: left.length < full };
+  });
+  const anyPassed = dateRows.some((r) => r.passed);
+  const remaining = tier.perWeek - slots.length;
 
   return (
     <section
@@ -241,7 +271,7 @@ const InSeasonRefinement: React.FC<InSeasonRefinementProps> = ({ onEnroll }) => 
           <p className="text-stone-500 text-xs mt-5">A free introductory assessment is available before enrollment.</p>
         </div>
 
-        {/* Step 2 — recurring days */}
+        {/* Step 2 — recurring days + times */}
         <div ref={daysRef} className="mb-14 scroll-mt-40">
           <div className="flex items-start gap-4 mb-8">
             <span className="w-7 h-7 rounded-full bg-orange-600 text-white font-bold text-xs flex items-center justify-center flex-shrink-0">2</span>
@@ -249,44 +279,59 @@ const InSeasonRefinement: React.FC<InSeasonRefinementProps> = ({ onEnroll }) => 
               <h3 className="font-athletic text-2xl md:text-3xl text-white uppercase">Choose Your Training Days</h3>
               <p className="text-stone-500 text-xs uppercase tracking-widest mt-1">
                 {allDays
-                  ? `${tier.frequency} trains all four days · Chicago time`
-                  : `Pick ${tier.perWeek} recurring ${tier.perWeek === 1 ? 'day' : 'days'} (${chosenDays.length} of ${tier.perWeek} selected) · Chicago time`}
+                  ? `${tier.frequency} trains all four days — pick a time for each · Chicago time`
+                  : `Pick ${tier.perWeek} recurring ${tier.perWeek === 1 ? 'day' : 'days'} and a time for each (${slots.length} of ${tier.perWeek} selected) · Chicago time`}
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {IN_SEASON_DAYS.map((d) => {
-              const on = chosenDays.includes(d.id);
-              const blocked = !on && !allDays && chosenDays.length >= tier.perWeek;
+              const picked = slots.find((id) => dayOf(id) === d.id);
+              const blocked = !picked && slots.length >= tier.perWeek;
               return (
-                <button
+                <div
                   key={d.id}
-                  type="button"
-                  onClick={() => toggleDay(d.id)}
-                  aria-pressed={on}
-                  disabled={allDays || blocked}
-                  className={`text-left p-5 rounded-sm border transition-all ${
-                    on
-                      ? 'border-orange-500 bg-orange-600/[0.08]'
-                      : blocked
-                        ? 'border-stone-900 opacity-40 cursor-not-allowed'
-                        : 'border-stone-800 hover:border-stone-600'
-                  } ${allDays ? 'cursor-default' : ''}`}
+                  className={`p-5 rounded-sm border transition-all ${
+                    picked ? 'border-orange-500 bg-orange-600/[0.08]' : blocked ? 'border-stone-900 opacity-40' : 'border-stone-800'
+                  }`}
                 >
-                  <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center justify-between gap-2 mb-3">
                     <span className="font-athletic text-lg sm:text-xl text-white uppercase">{d.label}</span>
-                    <span className={`w-5 h-5 flex-shrink-0 rounded-sm border-2 flex items-center justify-center ${on ? 'border-orange-500 bg-orange-500' : 'border-stone-700'}`}>
-                      {on && <Check className="w-3 h-3 text-white" strokeWidth={4} />}
+                    <span className={`w-5 h-5 flex-shrink-0 rounded-sm border-2 flex items-center justify-center ${picked ? 'border-orange-500 bg-orange-500' : 'border-stone-700'}`}>
+                      {picked && <Check className="w-3 h-3 text-white" strokeWidth={4} />}
                     </span>
                   </div>
-                  <p className="text-stone-400 text-xs uppercase tracking-widest">{d.time}</p>
-                </button>
+                  <div className="flex flex-col gap-2">
+                    {d.slots.map((s) => {
+                      const on = picked === s.id;
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => pickSlot(s.id)}
+                          aria-pressed={on}
+                          aria-label={`${d.label} ${s.time}`}
+                          disabled={blocked}
+                          className={`w-full text-left px-3 py-2.5 rounded-sm border text-xs uppercase tracking-widest transition-colors ${
+                            on
+                              ? 'border-orange-500 bg-orange-600 text-white'
+                              : blocked
+                                ? 'border-stone-900 text-stone-600 cursor-not-allowed'
+                                : 'border-stone-700 text-stone-300 hover:border-orange-500 hover:text-white'
+                          }`}
+                        >
+                          {s.time}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               );
             })}
           </div>
-          {!allDays && chosenDays.length >= tier.perWeek && (
-            <p className="text-stone-600 text-[10px] uppercase tracking-widest mt-3">Tap a selected day to swap it.</p>
+          {!allDays && slots.length >= tier.perWeek && (
+            <p className="text-stone-600 text-[10px] uppercase tracking-widest mt-3">To change days, tap a selected time to remove it, then pick another day.</p>
           )}
         </div>
 
@@ -310,41 +355,47 @@ const InSeasonRefinement: React.FC<InSeasonRefinementProps> = ({ onEnroll }) => 
             </div>
 
             <div>
-              <p className="text-[10px] text-stone-500 uppercase tracking-widest mb-1">Selected days</p>
+              <p className="text-[10px] text-stone-500 uppercase tracking-widest mb-1">Selected sessions</p>
               <p className="text-sm text-white">
                 {daysComplete
-                  ? selectedDayObjs.map((d) => `${d.label} ${d.time}`).join(' · ')
-                  : <span className="text-amber-400">Choose {tier.perWeek - chosenDays.length} more {tier.perWeek - chosenDays.length === 1 ? 'day' : 'days'} above</span>}
+                  ? formatSlotList(slots, true)
+                  : <span className="text-amber-400">Choose {remaining} more {remaining === 1 ? 'day' : 'days'} above</span>}
               </p>
             </div>
 
             <div>
               <p className="text-[10px] text-stone-500 uppercase tracking-widest mb-2">Training dates</p>
-              {selectedDayObjs.length === 0 ? (
+              {dateRows.length === 0 ? (
                 <p className="text-sm text-stone-500">Your dates appear here once you choose your days.</p>
               ) : (
                 <div className="space-y-2">
-                  {selectedDayObjs.map((d) => {
-                    const dates = seasonDatesFor(d.weekday, config.closures);
-                    return (
-                      <details key={d.id} className="group border border-stone-800 rounded-sm">
-                        <summary className="cursor-pointer list-none flex justify-between items-center px-4 py-3 text-sm text-stone-300">
-                          <span>{d.label}s · {d.time}</span>
-                          <span className="text-stone-500 text-xs">{dates.length} dates <span className="group-open:hidden">▾</span><span className="hidden group-open:inline">▴</span></span>
-                        </summary>
-                        <p className="px-4 pb-3 text-xs text-stone-400 leading-relaxed">
-                          {dates.map(formatIsoShort).join(' · ')}
-                        </p>
-                      </details>
-                    );
-                  })}
-                  {config.closures.length === 0 && (
-                    <p className="text-stone-500 text-xs leading-relaxed">
-                      The season window spans 13 weeks. One off week, confirmed by Coach Mark, leaves 12 training weeks.
-                    </p>
-                  )}
+                  {dateRows.map(({ d, left, passed }) => (
+                    <details key={d.id} className="group border border-stone-800 rounded-sm">
+                      <summary className="cursor-pointer list-none flex justify-between items-center px-4 py-3 text-sm text-stone-300">
+                        <span>{d.label}s</span>
+                        <span className="text-stone-500 text-xs">
+                          {left.length} {passed ? 'dates left' : 'dates'}{' '}
+                          <span className="group-open:hidden">▾</span><span className="hidden group-open:inline">▴</span>
+                        </span>
+                      </summary>
+                      <p className="px-4 pb-3 text-xs text-stone-400 leading-relaxed">
+                        {left.map(formatIsoShort).join(' · ')}
+                      </p>
+                    </details>
+                  ))}
+                  <p className="text-stone-500 text-xs leading-relaxed">
+                    {config.closures.length > 0
+                      ? `Off week ${formatClosures(config.closures)}: no sessions.`
+                      : 'The season window spans 13 weeks. One off week, confirmed by Coach Mark, leaves 12 training weeks.'}
+                    {anyPassed && ' The season started Nov 30, so dates that have already passed aren’t listed. Ask Coach Mark about makeup sessions.'}
+                  </p>
                 </div>
               )}
+            </div>
+
+            <div>
+              <p className="text-[10px] text-stone-500 uppercase tracking-widest mb-2">Where you&rsquo;ll train</p>
+              <GymLocation details />
             </div>
 
             <div>
@@ -372,7 +423,7 @@ const InSeasonRefinement: React.FC<InSeasonRefinementProps> = ({ onEnroll }) => 
                 <p className="font-athletic text-5xl text-white">{money(total)}</p>
               </div>
               <p className="text-stone-500 text-[10px] uppercase tracking-widest sm:text-right leading-relaxed">
-                One-time payment · No auto-renewal<br />Camps &amp; leagues not included
+                {config.taxIncluded ? 'All-inclusive · ' : ''}One-time payment · No auto-renewal<br />Camps &amp; leagues not included
               </p>
             </div>
           </div>

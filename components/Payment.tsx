@@ -6,16 +6,18 @@ import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-
 import {
   PRICING_TIERS,
   IN_SEASON_DATES,
-  IN_SEASON_DAYS,
   IN_SEASON_TIERS,
-  TrainingDayId,
+  chicagoIsoDate,
+  dayById,
   isInSeasonPlanId,
+  slotById,
 } from '../constants';
 import MagneticButton from './MagneticButton';
 import { useAuth } from '../hooks/useAuth';
 import { useInSeasonConfig } from '../hooks/useInSeasonConfig';
 import { auth } from '../lib/firebase';
-import { formatDayList, formatIsoShort, seasonDatesFor } from '../lib/inSeason';
+import { formatIsoShort, formatSlotList, seasonDatesFor, slotsValid, sortSlotIds } from '../lib/inSeason';
+import GymLocation from './GymLocation';
 import { scrollToSection } from '../lib/scrollToSection';
 
 // Initialize Stripe
@@ -120,18 +122,19 @@ interface PaymentProps {
   /** Overrides the plan's generic display name — used when several distinct events
    *  (e.g. every Holiday Camp date) share one flat-rate plan id. */
   initialEventLabel?: string;
-  /** Recurring training days picked in the In-Season section (required for those plans). */
-  initialDays?: TrainingDayId[];
+  /** Recurring session slots (e.g. "mon-1730") picked in the In-Season section —
+   *  required for those plans. */
+  initialSlots?: string[];
   onLoginRequired: () => void;
 }
 
-const Payment: React.FC<PaymentProps> = ({ initialPlanId, initialEventLabel, initialDays, onLoginRequired }) => {
+const Payment: React.FC<PaymentProps> = ({ initialPlanId, initialEventLabel, initialSlots, onLoginRequired }) => {
   const { user } = useAuth();
   const inSeasonConfig = useInSeasonConfig();
   const recommendedPlan = PRICING_TIERS.find(t => t.recommended) || PRICING_TIERS[0];
   const [selectedPlanId, setSelectedPlanId] = useState(initialPlanId || recommendedPlan.id);
   const [eventLabel, setEventLabel] = useState(initialEventLabel);
-  const [days, setDays] = useState<TrainingDayId[] | undefined>(initialDays);
+  const [slots, setSlots] = useState<string[] | undefined>(initialSlots);
   const [is8WeekBundle, setIs8WeekBundle] = useState(false);
 
   const [clientSecret, setClientSecret] = useState('');
@@ -151,16 +154,16 @@ const Payment: React.FC<PaymentProps> = ({ initialPlanId, initialEventLabel, ini
     if (!user) { onLoginRequired(); return; }
     setSelectedPlanId(planId);
     setEventLabel(undefined); // manual tier pick — drop any stale camp-date label
-    setDays(undefined);
+    setSlots(undefined);
   };
 
   useEffect(() => {
     if (initialPlanId) {
       setSelectedPlanId(initialPlanId);
       setEventLabel(initialEventLabel);
-      setDays(initialDays);
+      setSlots(initialSlots);
     }
-  }, [initialPlanId, initialEventLabel, initialDays]);
+  }, [initialPlanId, initialEventLabel, initialSlots]);
 
   // Event RSVP is a flat one-time charge — clear any add-on/bundle selections.
   useEffect(() => {
@@ -176,13 +179,14 @@ const Payment: React.FC<PaymentProps> = ({ initialPlanId, initialEventLabel, ini
   // carries the specific one chosen so the UI and confirmation email are accurate.
   const displayName = eventLabel || selectedPlan.name;
 
-  // In-Season package state: chosen days must match the tier's weekly frequency, and the
-  // owner's sales switch must be on. The server enforces both again before charging.
+  // In-Season package state: one session slot per day, as many days as the tier's weekly
+  // frequency, and the owner's sales switch on. The server enforces all of it again.
   const inSeasonTier = IN_SEASON_TIERS.find(t => t.id === selectedPlan.id);
   const isInSeason = !!inSeasonTier;
-  const inSeasonDaysOk = !!inSeasonTier && !!days && days.length === inSeasonTier.perWeek;
+  const inSeasonDaysOk = !!inSeasonTier && slotsValid(slots, inSeasonTier.perWeek);
   const inSeasonReady = !isInSeason || (inSeasonConfig.loaded && inSeasonConfig.salesOpen && inSeasonDaysOk);
-  const chosenDayObjs = IN_SEASON_DAYS.filter(d => days?.includes(d.id));
+  const chosenDayObjs = sortSlotIds(slots || []).map(id => dayById(slotById(id)!.day));
+  const today = chicagoIsoDate();
 
   // Calculate totals
   const basePrice = parseFloat(selectedPlan.price);
@@ -234,7 +238,7 @@ const Payment: React.FC<PaymentProps> = ({ initialPlanId, initialEventLabel, ini
             type: 'plan',
             planId: selectedPlanId,
             is8Week: is8WeekBundle,
-            ...(isInSeasonPlanId(selectedPlanId) ? { selectedDays: days } : {}),
+            ...(isInSeasonPlanId(selectedPlanId) ? { selectedSlots: slots } : {}),
           }),
           signal: controller.signal,
         });
@@ -259,9 +263,9 @@ const Payment: React.FC<PaymentProps> = ({ initialPlanId, initialEventLabel, ini
     })();
 
     return () => controller.abort();
-    // `days` is tracked through its joined key so a new array with the same days
+    // `slots` is tracked through its joined key so a new array with the same picks
     // doesn't create a second PaymentIntent.
-  }, [selectedPlanId, is8WeekBundle, user, inSeasonReady, days?.join(',')]);
+  }, [selectedPlanId, is8WeekBundle, user, inSeasonReady, slots?.join(',')]);
 
   const handleSuccess = async (id: string) => {
     // Idempotency guard — stripe.confirmPayment can occasionally fire onSuccess twice
@@ -331,15 +335,15 @@ const Payment: React.FC<PaymentProps> = ({ initialPlanId, initialEventLabel, ini
                 <span className="font-athletic text-white text-lg">2 Months (8-Week)</span>
               </div>
             )}
-            {inSeasonTier && days && (
+            {inSeasonTier && slots && (
               <>
                 <div className="flex justify-between items-center gap-4">
                   <span className="text-[10px] text-stone-500 uppercase tracking-widest">Visits</span>
                   <span className="font-athletic text-white text-lg text-right">{inSeasonTier.visits} sessions · {inSeasonTier.hours} hrs</span>
                 </div>
                 <div className="flex justify-between items-center gap-4">
-                  <span className="text-[10px] text-stone-500 uppercase tracking-widest">Training Days</span>
-                  <span className="font-athletic text-white text-lg text-right">{formatDayList(days)}</span>
+                  <span className="text-[10px] text-stone-500 uppercase tracking-widest">Sessions</span>
+                  <span className="text-white text-sm text-right">{formatSlotList(slots)}</span>
                 </div>
                 <div className="flex justify-between items-center gap-4">
                   <span className="text-[10px] text-stone-500 uppercase tracking-widest">Season</span>
@@ -400,9 +404,9 @@ const Payment: React.FC<PaymentProps> = ({ initialPlanId, initialEventLabel, ini
                   value={selectedPlanId}
                   onChange={(e) => {
                     setSelectedPlanId(e.target.value);
-                    // Manual switch — drop any camp label / training days from an earlier pick.
+                    // Manual switch — drop any camp label / training sessions from an earlier pick.
                     setEventLabel(undefined);
-                    setDays(undefined);
+                    setSlots(undefined);
                     if (e.target.value === 'drop-in') {
                       setIs8WeekBundle(false);
                     }
@@ -425,10 +429,10 @@ const Payment: React.FC<PaymentProps> = ({ initialPlanId, initialEventLabel, ini
                       <span className="text-xs text-stone-300 text-right">{inSeasonTier.visits} coached sessions · {inSeasonTier.hours} hours</span>
                     </div>
                     <div className="flex justify-between items-start gap-4">
-                      <span className="text-[10px] text-stone-500 uppercase tracking-widest">Selected Days</span>
+                      <span className="text-[10px] text-stone-500 uppercase tracking-widest">Selected Sessions</span>
                       <span className="text-xs text-right">
                         {inSeasonDaysOk
-                          ? <span className="text-stone-300">{chosenDayObjs.map(d => `${d.short} ${d.time}`).join(' · ')}</span>
+                          ? <span className="text-stone-300">{formatSlotList(slots!)}</span>
                           : <span className="text-amber-400">Not chosen yet</span>}
                       </span>
                     </div>
@@ -438,13 +442,18 @@ const Payment: React.FC<PaymentProps> = ({ initialPlanId, initialEventLabel, ini
                         <span className="text-xs text-stone-300 text-right">{IN_SEASON_DATES}</span>
                       </div>
                       {inSeasonDaysOk && chosenDayObjs.map(d => {
-                        const dates = seasonDatesFor(d.weekday, inSeasonConfig.closures);
+                        // Only dates still ahead — the season is already under way.
+                        const dates = seasonDatesFor(d.weekday, inSeasonConfig.closures, today);
                         return (
                           <p key={d.id} className="text-[11px] text-stone-500 leading-relaxed">
                             <span className="text-stone-400">{d.label}s ({dates.length}):</span> {dates.map(formatIsoShort).join(', ')}
                           </p>
                         );
                       })}
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-stone-500 uppercase tracking-widest block mb-2">Location</span>
+                      <GymLocation />
                     </div>
                     <div>
                       <span className="text-[10px] text-stone-500 uppercase tracking-widest block mb-1">Cancellation &amp; Makeup Terms</span>
@@ -457,7 +466,7 @@ const Payment: React.FC<PaymentProps> = ({ initialPlanId, initialEventLabel, ini
                       onClick={() => scrollToSection('in-season')}
                       className="text-[10px] text-orange-500 hover:text-orange-400 uppercase tracking-widest font-bold"
                     >
-                      ← Change frequency or days
+                      ← Change frequency or sessions
                     </button>
                   </div>
                 )}
@@ -510,7 +519,7 @@ const Payment: React.FC<PaymentProps> = ({ initialPlanId, initialEventLabel, ini
                   </div>
                   <div className="text-right">
                     <span className="font-athletic text-3xl text-white">${total.toFixed(2).replace(/\.00$/, '')}</span>
-                    <p className="text-[8px] text-stone-600 uppercase tracking-widest">USD {is8WeekBundle ? 'Paid in Full' : isInSeason ? 'One-Time · No Auto-Renewal' : ((selectedPlan.id === 'drop-in' || isEvent) ? 'One-Time' : 'Monthly')}</p>
+                    <p className="text-[8px] text-stone-600 uppercase tracking-widest">USD {is8WeekBundle ? 'Paid in Full' : isInSeason ? `${inSeasonConfig.taxIncluded ? 'All-Inclusive · ' : ''}One-Time · No Auto-Renewal` : ((selectedPlan.id === 'drop-in' || isEvent) ? 'One-Time' : 'Monthly')}</p>
                   </div>
                 </div>
               </div>
@@ -589,7 +598,7 @@ const Payment: React.FC<PaymentProps> = ({ initialPlanId, initialEventLabel, ini
                 </h3>
                 <p className="text-stone-500 text-xs max-w-xs mx-auto mb-8 uppercase tracking-wider leading-relaxed">
                   {inSeasonConfig.salesOpen
-                    ? `Pick ${inSeasonTier!.perWeek} recurring ${inSeasonTier!.perWeek === 1 ? 'day' : 'days'} in the In-Season section, then come back to pay.`
+                    ? `Pick ${inSeasonTier!.perWeek} recurring ${inSeasonTier!.perWeek === 1 ? 'day' : 'days'} and times in the In-Season section, then come back to pay.`
                     : 'In-Season checkout opens once the season calendar is confirmed.'}
                 </p>
                 <button

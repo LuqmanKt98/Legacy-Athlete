@@ -74,53 +74,83 @@ const COACH_NOTIFICATION_EMAILS = [COACH_CONTACT_EMAIL, "m.waite11@gmail.com"];
 
 // Training schedule (default fallback — used only when Firestore schedule_templates collection is empty)
 // In-Season schedule (brief 2026-11-25): Mon/Tue/Thu 6:30–8:00 PM + Sat 9:00–10:30 AM,
-// Chicago time. Beginner and Elite sessions retired. Keep in sync with
-// components/admin/seed.ts, components/Programs.tsx and IN_SEASON_DAYS below.
+// Chicago time; 5:30–7:00 PM added back on Mon/Tue/Thu 2026-12-01. Beginner and Elite
+// sessions retired. Keep in sync with components/admin/seed.ts, components/Programs.tsx
+// and IN_SEASON_SLOTS below.
+const EVENING_SESSIONS = [
+  { h: 17, m: 30, focus: "Skills + Performance", duration: 90 },
+  { h: 18, m: 30, focus: "Skills + Performance", duration: 90 },
+];
 const DEFAULT_SCHEDULE = [
-  { day: 1, times: [{ h: 18, m: 30, focus: "Skills + Performance", duration: 90 }] },
-  { day: 2, times: [{ h: 18, m: 30, focus: "Skills + Performance", duration: 90 }] },
-  { day: 4, times: [{ h: 18, m: 30, focus: "Skills + Performance", duration: 90 }] },
+  { day: 1, times: EVENING_SESSIONS },
+  { day: 2, times: EVENING_SESSIONS },
+  { day: 4, times: EVENING_SESSIONS },
   { day: 6, times: [{ h: 9, m: 0, focus: "Skills + Performance", duration: 90 }] },
 ];
 
 // ─── 12-Week In-Season Refinement (Nov 30, 2026 – Feb 28, 2027) ───────────────
 // Client brief 2026-11-28: fixed-term, pay-in-full, one-time charge — no 8-week
 // multiplier, add-ons, discount stacking or renewal. Keep in sync with
-// IN_SEASON_TIERS / IN_SEASON_DAYS in constants.tsx (prices in PLAN_PRICES_CENTS).
+// IN_SEASON_TIERS / IN_SEASON_DAYS (slots) in constants.tsx (prices in PLAN_PRICES_CENTS).
 const IN_SEASON_NAME = "12-Week In-Season Refinement";
 const IN_SEASON_WINDOW = "Nov 30, 2026 – Feb 28, 2027";
+// Keep in sync with GYM_LOCATION in constants.tsx.
+const GYM_ADDRESS = "1338 W. Cermak Ave, Chicago, IL 60608 (Pilsen)";
 const IN_SEASON_TIERS: Record<string, { perWeek: number; visits: number; hours: number; label: string }> = {
   "inseason-1x": { perWeek: 1, visits: 12, hours: 18, label: "1x per week" },
   "inseason-2x": { perWeek: 2, visits: 24, hours: 36, label: "2x per week" },
   "inseason-3x": { perWeek: 3, visits: 36, hours: 54, label: "3x per week" },
   "inseason-4x": { perWeek: 4, visits: 48, hours: 72, label: "4x per week" },
 };
-// Selectable recurring days, in schedule order.
-const IN_SEASON_DAYS: Record<string, string> = {
-  mon: "Mon 6:30–8:00 PM",
-  tue: "Tue 6:30–8:00 PM",
-  thu: "Thu 6:30–8:00 PM",
-  sat: "Sat 9:00–10:30 AM",
+// Selectable recurring sessions (slot id → label), in schedule order. One per day.
+const IN_SEASON_SLOTS: Record<string, string> = {
+  "mon-1730": "Mon 5:30–7:00 PM",
+  "mon-1830": "Mon 6:30–8:00 PM",
+  "tue-1730": "Tue 5:30–7:00 PM",
+  "tue-1830": "Tue 6:30–8:00 PM",
+  "thu-1730": "Thu 5:30–7:00 PM",
+  "thu-1830": "Thu 6:30–8:00 PM",
+  "sat-0900": "Sat 9:00–10:30 AM",
+};
+// Bare day ids come from pages loaded before the 5:30 slot returned (2026-12-01),
+// when each day had a single time — map them to that original time.
+const IN_SEASON_LEGACY_DAY_SLOT: Record<string, string> = {
+  mon: "mon-1830", tue: "tue-1830", thu: "thu-1830", sat: "sat-0900",
 };
 
-const isInSeasonPlan = (id: string) => Object.prototype.hasOwnProperty.call(IN_SEASON_TIERS, id);
+const hasKey = (obj: object, key: string) => Object.prototype.hasOwnProperty.call(obj, key);
+const isInSeasonPlan = (id: string) => hasKey(IN_SEASON_TIERS, id);
 
-/** Validates the parent's recurring-day pick: exactly `perWeek` distinct known days. */
-function normalizeInSeasonDays(raw: unknown, perWeek: number): string[] | null {
+/**
+ * Validates the parent's recurring-session pick: exactly `perWeek` known slots, one
+ * per distinct day. Returns slot ids in schedule order, or null if invalid.
+ */
+function normalizeInSeasonSlots(raw: unknown, perWeek: number): string[] | null {
   if (!Array.isArray(raw)) return null;
-  const order = Object.keys(IN_SEASON_DAYS);
-  const days = Array.from(new Set(raw.map((d) => String(d))));
-  if (days.length !== perWeek || days.some((d) => !order.includes(d))) return null;
-  return days.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  const slots = raw.map((x) => {
+    const s = String(x);
+    if (hasKey(IN_SEASON_SLOTS, s)) return s;
+    if (hasKey(IN_SEASON_LEGACY_DAY_SLOT, s)) return IN_SEASON_LEGACY_DAY_SLOT[s];
+    return null;
+  });
+  if (slots.some((s) => s === null)) return null;
+  const days = new Set(slots.map((s) => (s as string).split("-")[0]));
+  if (slots.length !== perWeek || days.size !== perWeek) return null;
+  const order = Object.keys(IN_SEASON_SLOTS);
+  return (slots as string[]).sort((a, b) => order.indexOf(a) - order.indexOf(b));
 }
 
+/** Slot ids → human labels, e.g. ["Mon 5:30–7:00 PM", "Thu 6:30–8:00 PM"]. */
+const inSeasonSessionLabels = (slots: string[]) => slots.map((s) => IN_SEASON_SLOTS[s] || s);
+
 /** Receipt / notification rows for an In-Season purchase. */
-function inSeasonDetailRows(planId: string, days: string[]): Array<[string, string]> {
+function inSeasonDetailRows(planId: string, slots: string[]): Array<[string, string]> {
   const tier = IN_SEASON_TIERS[planId];
   return [
     ["Visits", `${tier.visits} coached sessions · ${tier.hours} hours`],
-    ["Training Days", days.map((d) => IN_SEASON_DAYS[d] || d).join(" · ") || "—"],
+    ["Training Sessions", inSeasonSessionLabels(slots).join(" · ") || "—"],
     ["Season", IN_SEASON_WINDOW],
+    ["Location", GYM_ADDRESS],
   ];
 }
 
@@ -1156,7 +1186,8 @@ export const createPaymentIntent = functions.https.onRequest((req, res) => {
     const decoded = await verifyFirebaseToken(req);
     if (!decoded) { res.status(401).json({ error: "Unauthorized" }); return; }
 
-    const { type, planId, addPerformance = false, is8Week = false, sessionId, athleteName, selectedDays } = req.body;
+    // `selectedDays` is the pre-2026-12-01 name for `selectedSlots` (bare day ids).
+    const { type, planId, addPerformance = false, is8Week = false, sessionId, athleteName, selectedSlots, selectedDays } = req.body;
 
     try {
       const stripe = initStripe();
@@ -1181,7 +1212,7 @@ export const createPaymentIntent = functions.https.onRequest((req, res) => {
         // Plan / subscription purchase — price calculated server-side
         if (!planId) { res.status(400).json({ error: "planId is required for plan purchases" }); return; }
 
-        // ── In-Season package: owner sign-off gate + recurring-day validation ──
+        // ── In-Season package: owner sign-off gate + recurring-session validation ──
         let inSeasonMeta: Record<string, string> = {};
         if (isInSeasonPlan(String(planId))) {
           const { salesOpen } = await loadInSeasonConfig();
@@ -1189,11 +1220,11 @@ export const createPaymentIntent = functions.https.onRequest((req, res) => {
             res.status(403).json({ error: "In-Season enrollment isn't open yet. Please check back soon." }); return;
           }
           const tier = IN_SEASON_TIERS[String(planId)];
-          const days = normalizeInSeasonDays(selectedDays, tier.perWeek);
-          if (!days) {
-            res.status(400).json({ error: `Please choose exactly ${tier.perWeek} training day${tier.perWeek === 1 ? "" : "s"}.` }); return;
+          const slots = normalizeInSeasonSlots(selectedSlots ?? selectedDays, tier.perWeek);
+          if (!slots) {
+            res.status(400).json({ error: `Please choose ${tier.perWeek} training day${tier.perWeek === 1 ? "" : "s"}, one time each.` }); return;
           }
-          inSeasonMeta = { selectedDays: days.join(","), visits: String(tier.visits) };
+          inSeasonMeta = { selectedSlots: slots.join(","), visits: String(tier.visits) };
         }
 
         try {
@@ -1543,15 +1574,15 @@ export const confirmPlanPurchase = functions.https.onRequest((req, res) => {
         return;
       }
 
-      // In-Season: plan, visits and days come from the PI metadata the server set at
-      // creation — never from the client — so the record matches what was charged.
+      // In-Season: plan, visits and sessions come from the PI metadata the server set
+      // at creation — never from the client — so the record matches what was charged.
       const inSeasonPlanId = isInSeasonPlan(piMeta.planId || "") ? piMeta.planId : null;
-      const inSeasonDays = inSeasonPlanId ? String(piMeta.selectedDays || "").split(",").filter(Boolean) : [];
+      const inSeasonSlots = inSeasonPlanId ? String(piMeta.selectedSlots || "").split(",").filter(Boolean) : [];
       const recordPlanName = inSeasonPlanId
         ? `${IN_SEASON_NAME} (${IN_SEASON_TIERS[inSeasonPlanId].label})`
         : String(planName);
       const emailDetails = inSeasonPlanId
-        ? { duration: `12 weeks · ${IN_SEASON_WINDOW} · One-time, no auto-renewal`, rows: inSeasonDetailRows(inSeasonPlanId, inSeasonDays) }
+        ? { duration: `12 weeks · ${IN_SEASON_WINDOW} · All-inclusive, one-time, no auto-renewal`, rows: inSeasonDetailRows(inSeasonPlanId, inSeasonSlots) }
         : undefined;
       const recordAddons = inSeasonPlanId ? [] : addons;
       const recordIs8Week = inSeasonPlanId ? false : Boolean(is8Week);
@@ -1572,7 +1603,8 @@ export const confirmPlanPurchase = functions.https.onRequest((req, res) => {
           planId:       inSeasonPlanId,
           visits:       IN_SEASON_TIERS[inSeasonPlanId].visits,
           hours:        IN_SEASON_TIERS[inSeasonPlanId].hours,
-          selectedDays: inSeasonDays,
+          selectedSlots:    inSeasonSlots,
+          selectedSessions: inSeasonSessionLabels(inSeasonSlots),
           season:       IN_SEASON_WINDOW,
           autoRenew:    false,
         } : {}),
@@ -2065,7 +2097,8 @@ export const stripeWebhook = functions.https.onRequest(async (req, res) => {
                 planName:     `${IN_SEASON_NAME} (${inSeasonTier.label})`,
                 visits:       inSeasonTier.visits,
                 hours:        inSeasonTier.hours,
-                selectedDays: String(pi.metadata.selectedDays || "").split(",").filter(Boolean),
+                selectedSlots:    String(pi.metadata.selectedSlots || "").split(",").filter(Boolean),
+                selectedSessions: inSeasonSessionLabels(String(pi.metadata.selectedSlots || "").split(",").filter(Boolean)),
                 season:       IN_SEASON_WINDOW,
                 autoRenew:    false,
               } : {}),

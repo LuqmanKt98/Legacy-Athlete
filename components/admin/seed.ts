@@ -5,15 +5,19 @@ import { PRICING_TIERS, ROADMAP_STEPS } from '../../constants';
 // Keep in sync with functions/src/index.ts DEFAULT_SCHEDULE, the display grid in
 // components/Programs.tsx and IN_SEASON_DAYS in constants.tsx.
 // In-Season schedule (brief 2026-11-25): Mon/Tue/Thu 6:30–8:00 PM and Sat
-// 9:00–10:30 AM, Chicago time. Beginner and Elite sessions retired.
-const EVENING = { h: 18, m: 30, focus: 'Skills + Performance', duration: 90 };
+// 9:00–10:30 AM, Chicago time; 5:30–7:00 PM added back on Mon/Tue/Thu 2026-12-01.
+// Beginner and Elite sessions retired.
+const EVENING = [
+  { h: 17, m: 30, focus: 'Skills + Performance', duration: 90 },
+  { h: 18, m: 30, focus: 'Skills + Performance', duration: 90 },
+];
 
 const DEFAULT_SCHEDULE = [
   { day: 0, times: [] },
-  { day: 1, times: [EVENING] },
-  { day: 2, times: [EVENING] },
+  { day: 1, times: EVENING },
+  { day: 2, times: EVENING },
   { day: 3, times: [] },
-  { day: 4, times: [EVENING] },
+  { day: 4, times: EVENING },
   { day: 5, times: [] },
   { day: 6, times: [{ h: 9, m: 0, focus: 'Skills + Performance', duration: 90 }] },
 ];

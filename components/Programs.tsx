@@ -139,17 +139,21 @@ const Programs: React.FC = () => {
             {/* Keep in sync with the bookable schedule in Firestore `schedule_templates`
                 (and the DEFAULT_SCHEDULE fallbacks in functions/src/index.ts + admin/seed.ts,
                 plus IN_SEASON_DAYS in constants.tsx). Beginner and Elite sessions were
-                retired for the In-Season program (brief 2026-11-25).
+                retired for the In-Season program (brief 2026-11-25); the 5:30 PM slot was
+                added back on Mon/Tue/Thu 2026-12-01.
                 This grid is display-only — it does not create bookable slots by itself. */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-stone-900 border border-stone-900 max-w-5xl mx-auto">
                {[
                  { day: 'MONDAY', sessions: [
+                   { time: '5:30 - 7:00 PM', focus: 'Skills + Performance', color: 'text-amber-500', dot: 'bg-amber-500' },
                    { time: '6:30 - 8:00 PM', focus: 'Skills + Performance', color: 'text-emerald-500', dot: 'bg-emerald-500' }
                  ]},
                  { day: 'TUESDAY', sessions: [
+                   { time: '5:30 - 7:00 PM', focus: 'Skills + Performance', color: 'text-amber-500', dot: 'bg-amber-500' },
                    { time: '6:30 - 8:00 PM', focus: 'Skills + Performance', color: 'text-emerald-500', dot: 'bg-emerald-500' }
                  ]},
                  { day: 'THURSDAY', sessions: [
+                   { time: '5:30 - 7:00 PM', focus: 'Skills + Performance', color: 'text-amber-500', dot: 'bg-amber-500' },
                    { time: '6:30 - 8:00 PM', focus: 'Skills + Performance', color: 'text-emerald-500', dot: 'bg-emerald-500' }
                  ]},
                  { day: 'SATURDAY', sessions: [

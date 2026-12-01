@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Users, ShieldCheck, CalendarDays, ArrowRight, Trophy } from 'lucide-react';
 import { IN_SEASON_TIERS, IN_SEASON_DATES } from '../constants';
+import GymLocation from './GymLocation';
 
 const API_BASE = import.meta.env.VITE_FUNCTIONS_URL || '';
 const getApiUrl = (endpoint: string) => (API_BASE ? `${API_BASE}/${endpoint}` : `/api/${endpoint}`);
@@ -102,7 +103,7 @@ const ChallengeLanding: React.FC = () => {
             </h1>
 
             <p className="text-white text-lg md:text-2xl font-athletic">
-              PLAYING MORE. FEELING WORN DOWN. STILL MAKING THE SAME MISTAKES?
+              STRONGER AS THE SEASON GOES ON.
             </p>
           </div>
 
@@ -236,6 +237,11 @@ const ChallengeLanding: React.FC = () => {
                     No payment required now. We'll contact you with the details.
                   </p>
                 </form>
+
+                {/* Where training happens, right beside the sign-up (Mark, 2026-12-01). */}
+                <div className="border-t border-stone-800 mt-6 pt-5">
+                  <GymLocation />
+                </div>
               </>
             )}
           </div>

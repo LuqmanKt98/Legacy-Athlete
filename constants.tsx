@@ -130,10 +130,17 @@ export const IN_SEASON_DATES = 'Nov 30, 2026 – Feb 28, 2027';
 export const IN_SEASON_DATES_SHORT = 'Nov 30 – Feb 28';
 export const IN_SEASON_START_ISO = '2026-11-30';
 export const IN_SEASON_END_ISO = '2027-02-28';
-/** First session (Monday 6:30 PM, Chicago) — drives the hero countdown. */
+/** First session (Monday Nov 30, 6:30 PM Chicago) — drives the hero countdown. */
 export const IN_SEASON_KICKOFF = new Date('2026-11-30T18:30:00-06:00');
 
 export type TrainingDayId = 'mon' | 'tue' | 'thu' | 'sat';
+
+/** One recurring session time. Ids look like "mon-1730" (day + 24h start). */
+export interface TrainingSlot {
+  id: string;
+  day: TrainingDayId;
+  time: string;
+}
 
 export interface TrainingDay {
   id: TrainingDayId;
@@ -141,17 +148,38 @@ export interface TrainingDay {
   short: string;
   /** JS weekday, 0 = Sunday. */
   weekday: number;
-  time: string;
+  slots: TrainingSlot[];
 }
 
-// Basketball skills schedule, Chicago time. Keep in sync with the bookable schedule
-// (Firestore `schedule_templates`, DEFAULT_SCHEDULE in functions + admin/seed.ts).
+const slot = (day: TrainingDayId, hhmm: string, time: string): TrainingSlot => ({ id: `${day}-${hhmm}`, day, time });
+
+// Basketball skills schedule, Chicago time. Mon/Tue/Thu 6:30–8:00 PM and Sat
+// 9:00–10:30 AM (brief 2026-11-25); the 5:30–7:00 PM slot was added back on
+// Mon/Tue/Thu at Mark's request 2026-12-01. Parents pick one time per chosen day.
+// Keep in sync with the bookable schedule (Firestore `schedule_templates`,
+// DEFAULT_SCHEDULE + IN_SEASON_SLOTS in functions, admin/seed.ts, Programs.tsx).
 export const IN_SEASON_DAYS: TrainingDay[] = [
-  { id: 'mon', label: 'Monday', short: 'Mon', weekday: 1, time: '6:30–8:00 PM' },
-  { id: 'tue', label: 'Tuesday', short: 'Tue', weekday: 2, time: '6:30–8:00 PM' },
-  { id: 'thu', label: 'Thursday', short: 'Thu', weekday: 4, time: '6:30–8:00 PM' },
-  { id: 'sat', label: 'Saturday', short: 'Sat', weekday: 6, time: '9:00–10:30 AM' },
+  { id: 'mon', label: 'Monday', short: 'Mon', weekday: 1, slots: [slot('mon', '1730', '5:30–7:00 PM'), slot('mon', '1830', '6:30–8:00 PM')] },
+  { id: 'tue', label: 'Tuesday', short: 'Tue', weekday: 2, slots: [slot('tue', '1730', '5:30–7:00 PM'), slot('tue', '1830', '6:30–8:00 PM')] },
+  { id: 'thu', label: 'Thursday', short: 'Thu', weekday: 4, slots: [slot('thu', '1730', '5:30–7:00 PM'), slot('thu', '1830', '6:30–8:00 PM')] },
+  { id: 'sat', label: 'Saturday', short: 'Sat', weekday: 6, slots: [slot('sat', '0900', '9:00–10:30 AM')] },
 ];
+
+export const IN_SEASON_SLOTS: TrainingSlot[] = IN_SEASON_DAYS.flatMap((d) => d.slots);
+export const slotById = (id: string) => IN_SEASON_SLOTS.find((s) => s.id === id);
+export const dayById = (id: TrainingDayId) => IN_SEASON_DAYS.find((d) => d.id === id)!;
+
+// ─── Gym location ─────────────────────────────────────────────────────────────
+// Shown in the Location section and next to every sign-up (Mark, 2026-12-01:
+// "so people know where we are right away").
+export const GYM_LOCATION = {
+  street: '1338 W. Cermak Ave',
+  city: 'Chicago, IL 60608',
+  neighborhood: 'Pilsen',
+  entrance: 'Located in the lot, inside the black door facing the street.',
+  parking: 'The lot is for pick-up and drop-off only. Street parking is available on Loomis Ave and 21st Street.',
+  mapsUrl: 'https://www.google.com/maps/search/?api=1&query=1338+W+Cermak+Ave+Chicago+IL+60608',
+};
 
 export interface InSeasonTier {
   id: string;

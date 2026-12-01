@@ -1,5 +1,6 @@
 import React from 'react';
 import { MapPin, DoorOpen, Car } from 'lucide-react';
+import { GYM_LOCATION } from '../constants';
 
 const Location: React.FC = () => {
   return (
@@ -20,8 +21,8 @@ const Location: React.FC = () => {
               <div>
                 <h3 className="text-white font-athletic text-xl mb-2 tracking-wider">ADDRESS</h3>
                 <p className="text-stone-400 text-sm md:text-base leading-relaxed uppercase tracking-widest">
-                  1338 W. Cermak Ave<br />
-                  Chicago, IL 60608
+                  {GYM_LOCATION.street}<br />
+                  {GYM_LOCATION.city}
                 </p>
               </div>
             </div>
@@ -33,7 +34,7 @@ const Location: React.FC = () => {
               <div>
                 <h3 className="text-white font-athletic text-xl mb-2 tracking-wider">ENTRANCE</h3>
                 <p className="text-stone-400 text-sm md:text-base leading-relaxed uppercase tracking-widest">
-                  Located in the lot, inside the black door facing the street.
+                  {GYM_LOCATION.entrance}
                 </p>
               </div>
             </div>
@@ -45,7 +46,7 @@ const Location: React.FC = () => {
               <div>
                 <h3 className="text-white font-athletic text-xl mb-2 tracking-wider">PARKING</h3>
                 <p className="text-stone-400 text-sm md:text-base leading-relaxed uppercase tracking-widest">
-                  Due to high traffic, the lot is for pick-up and drop-off only. Street parking is available on Loomis Ave and 21st Street.
+                  Due to high traffic, {GYM_LOCATION.parking.charAt(0).toLowerCase() + GYM_LOCATION.parking.slice(1)}
                 </p>
               </div>
             </div>

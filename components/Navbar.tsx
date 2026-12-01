@@ -14,7 +14,7 @@ const ANNOUNCEMENTS = [
     id: 'in-season',
     icon: CalendarDays,
     text: '12-Week In-Season Refinement — Nov 30 to Feb 28',
-    cta: 'See Packages',
+    cta: 'Enroll Now',
   },
   ...(nextCamp
     ? [{

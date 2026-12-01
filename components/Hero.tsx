@@ -158,9 +158,9 @@ const Hero: React.FC = () => {
           scrolls. Top padding clears the fixed header (utility bar + nav). */}
       <div className="relative z-20 w-full flex flex-col items-center justify-center px-6 text-center pt-[9.5rem] pb-16 md:pb-28">
 
-        {/* In-Season homepage copy, verbatim from the client's 2026-11-25 brief.
-            Seasonal: the countdown self-hides once the Nov 30 kickoff passes, but
-            the headline should be revisited when the in-season program ends. */}
+        {/* In-Season homepage copy from the client's 2026-11-25 brief; title changed
+            to "Stronger as the season goes on" at Mark's request 2026-11-30.
+            Seasonal: revisit when the in-season program ends. */}
         <div className="mb-5 md:mb-6 flex flex-wrap items-center justify-center gap-2">
           {['Ages 11–18', '12-Week In-Season', IN_SEASON_DATES_SHORT].map((badge) => (
             <span
@@ -174,11 +174,12 @@ const Hero: React.FC = () => {
 
         <h1
           ref={headlineRef}
-          className="font-athletic text-4xl sm:text-5xl md:text-6xl lg:text-7xl leading-[0.95] text-white mb-5 md:mb-6 max-w-5xl"
+          // 9.4vw keeps "STRONGER AS THE" / "SEASON GOES ON" on two clean lines on
+          // every phone width (measured 360–430px); fixed sizes take over from sm up.
+          className="font-athletic text-[9.4vw] sm:text-6xl md:text-7xl lg:text-8xl leading-[0.92] text-white mb-5 md:mb-6 max-w-5xl"
         >
-          PLAYING MORE. FEELING WORN DOWN.{' '}
-          <br className="hidden sm:block" />
-          <span className="bg-gradient-to-r from-orange-500 to-amber-400 text-transparent bg-clip-text">STILL MAKING THE SAME MISTAKES?</span>
+          STRONGER AS THE <br />
+          <span className="bg-gradient-to-r from-orange-500 to-amber-400 text-transparent bg-clip-text">SEASON GOES ON</span>
         </h1>
 
         <div ref={ctaRef} className="flex flex-col items-center max-w-4xl">
@@ -214,7 +215,7 @@ const Hero: React.FC = () => {
           </div>
 
           <p className="hidden sm:block text-stone-600 text-[9px] md:text-[10px] uppercase tracking-[0.25em] mt-8">
-            12-Week In-Season Refinement · Starts Monday, Nov 30
+            12-Week In-Season Refinement · Nov 30 – Feb 28 · Pilsen, Chicago
           </p>
         </div>
       </div>

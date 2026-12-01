@@ -37,7 +37,7 @@ import { auth } from './lib/firebase';
 import { useAdminClaim } from './hooks/useAdminClaim';
 import { useIdleLogout } from './hooks/useIdleLogout';
 import ErrorBoundary from './components/ErrorBoundary';
-import type { TrainingDayId } from './constants';
+import GymLocation from './components/GymLocation';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -63,12 +63,13 @@ function App() {
   // Several distinct products (every Holiday Camp date) can share one flat-rate plan
   // id — this carries the human-readable specific one through to Payment's display/email.
   const [selectedEventLabel, setSelectedEventLabel] = useState<string | undefined>(undefined);
-  // Recurring training days picked for an In-Season package (required at checkout).
-  const [selectedDays, setSelectedDays] = useState<TrainingDayId[] | undefined>(undefined);
-  const selectPlan = (planId: string, label?: string, days?: TrainingDayId[]) => {
+  // Recurring session slots (e.g. "mon-1730") picked for an In-Season package —
+  // required at checkout.
+  const [selectedSlots, setSelectedSlots] = useState<string[] | undefined>(undefined);
+  const selectPlan = (planId: string, label?: string, slots?: string[]) => {
     setSelectedPlanId(planId);
     setSelectedEventLabel(label);
-    setSelectedDays(days);
+    setSelectedSlots(slots);
   };
   const [pendingScrollTarget, setPendingScrollTarget] = useState<string | null>(null);
 
@@ -252,7 +253,7 @@ function App() {
       <Connector />
 
       {/* 12-Week In-Season Refinement — headline seasonal product (Nov 30 – Feb 28) */}
-      <InSeasonRefinement onEnroll={(planId, label, days) => selectPlan(planId, label, days)} />
+      <InSeasonRefinement onEnroll={(planId, label, slots) => selectPlan(planId, label, slots)} />
 
       <Connector />
 
@@ -271,7 +272,7 @@ function App() {
       <Connector />
 
       {/* Pricing / First Session Details */}
-      {/* Clears any camp label / training days left over from an earlier pick, so a
+      {/* Clears any camp label / training sessions left over from an earlier pick, so a
           monthly plan never shows (or emails) a camp's name. */}
       <Pricing onSelectPlan={(planId) => selectPlan(planId)} />
 
@@ -283,7 +284,7 @@ function App() {
       <Payment
         initialPlanId={selectedPlanId}
         initialEventLabel={selectedEventLabel}
-        initialDays={selectedDays}
+        initialSlots={selectedSlots}
         onLoginRequired={handleLoginRequired}
       />
 
@@ -313,6 +314,12 @@ function App() {
                 <div className="w-1.5 h-1.5 bg-orange-600 rounded-full mt-2" />
                 <p className="text-stone-400 text-xs uppercase tracking-widest">Personalized Recommendation</p>
               </div>
+            </div>
+
+            {/* Gym address beside the sign-up so families know where we are right away. */}
+            <div className="border-t border-stone-900 pt-8 mt-8">
+              <p className="text-[10px] tracking-[0.3em] text-stone-500 uppercase mb-4">Where We Train</p>
+              <GymLocation details />
             </div>
           </div>
 
