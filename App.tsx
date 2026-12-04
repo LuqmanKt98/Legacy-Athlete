@@ -252,7 +252,7 @@ function App() {
 
       <Connector />
 
-      {/* 12-Week In-Season Refinement — headline seasonal product (Nov 30 – Feb 28) */}
+      {/* 12-Week In-Season Refinement — headline seasonal product (Dec 7 – Mar 7) */}
       <InSeasonRefinement onEnroll={(planId, label, slots) => selectPlan(planId, label, slots)} />
 
       <Connector />

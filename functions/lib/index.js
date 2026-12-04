@@ -116,12 +116,13 @@ const DEFAULT_SCHEDULE = [
     { day: 4, times: EVENING_SESSIONS },
     { day: 6, times: [{ h: 9, m: 0, focus: "Skills + Performance", duration: 90 }] },
 ];
-// ─── 12-Week In-Season Refinement (Nov 30, 2026 – Feb 28, 2027) ───────────────
+// ─── 12-Week In-Season Refinement (Dec 7, 2026 – Mar 7, 2027) ─────────────────
 // Client brief 2026-11-28: fixed-term, pay-in-full, one-time charge — no 8-week
 // multiplier, add-ons, discount stacking or renewal. Keep in sync with
 // IN_SEASON_TIERS / IN_SEASON_DAYS (slots) in constants.tsx (prices in PLAN_PRICES_CENTS).
 const IN_SEASON_NAME = "12-Week In-Season Refinement";
-const IN_SEASON_WINDOW = "Nov 30, 2026 – Feb 28, 2027";
+// Start moved from Nov 30 to Dec 7 at Mark's request (2026-12-03); 12 training weeks + Dec 21–27 off week.
+const IN_SEASON_WINDOW = "Dec 7, 2026 – Mar 7, 2027";
 // Keep in sync with GYM_LOCATION in constants.tsx.
 const GYM_ADDRESS = "1338 W. Cermak Ave, Chicago, IL 60608 (Pilsen)";
 const IN_SEASON_TIERS = {
@@ -182,6 +183,21 @@ function inSeasonDetailRows(planId, slots) {
         ["Location", GYM_ADDRESS],
     ];
 }
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+function parseExtraSessions(raw) {
+    if (!Array.isArray(raw))
+        return [];
+    return raw
+        .filter((e) => e && typeof e.date === "string" && ISO_DATE_RE.test(e.date) &&
+        Number.isInteger(e.h) && e.h >= 0 && e.h <= 23 && Number.isInteger(e.m) && e.m >= 0 && e.m <= 59)
+        .map((e) => ({
+        date: e.date,
+        h: e.h,
+        m: e.m,
+        duration: typeof e.duration === "number" && e.duration > 0 && e.duration <= 480 ? e.duration : 90,
+        focus: typeof e.focus === "string" && e.focus ? e.focus : "Skills + Performance",
+    }));
+}
 async function loadInSeasonConfig() {
     try {
         const snap = await db.collection("schedule_meta").doc("in_season").get();
@@ -189,15 +205,30 @@ async function loadInSeasonConfig() {
         return {
             salesOpen: d.salesOpen === true,
             closures: Array.isArray(d.closures)
-                ? d.closures.filter((x) => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x))
+                ? d.closures.filter((x) => typeof x === "string" && ISO_DATE_RE.test(x))
                 : [],
             taxIncluded: d.taxIncluded !== false,
+            extraSessions: parseExtraSessions(d.extraSessions),
         };
     }
     catch (e) {
         console.error("[inSeason] config read failed, keeping sales closed:", e);
-        return { salesOpen: false, closures: [], taxIncluded: true };
+        return { salesOpen: false, closures: [], taxIncluded: true, extraSessions: [] };
     }
+}
+/**
+ * The bookable slot at a given Chicago date/time: the weekly template first, then any
+ * one-off extra session. Used for a booking's length and focus label.
+ */
+function findSessionSlot(schedule, extras, cstDate) {
+    var _a;
+    const h = cstDate.getHours();
+    const m = cstDate.getMinutes();
+    const templateSlot = (_a = schedule.find((s) => s.day === cstDate.getDay())) === null || _a === void 0 ? void 0 : _a.times.find((t) => t.h === h && t.m === m);
+    if (templateSlot)
+        return templateSlot;
+    const isoDate = (0, date_fns_1.format)(cstDate, "yyyy-MM-dd");
+    return extras.find((e) => e.date === isoDate && e.h === h && e.m === m);
 }
 async function loadScheduleFromFirestore() {
     try {
@@ -937,20 +968,26 @@ exports.getCalendarStatus = functions.https.onRequest((req, res) => {
 // ─── FUNCTION 1: getSessions ──────────────────────────────────────────────────
 exports.getSessions = functions.https.onRequest((req, res) => {
     applyCors(req, res, async () => {
-        var _a;
+        var _a, _b;
         try {
             const nowCST = (0, date_fns_tz_1.toZonedTime)(new Date(), CST_TIMEZONE);
             const todayCST = (0, date_fns_1.startOfDay)(nowCST);
             const sessions = [];
             const scheduleData = await loadScheduleFromFirestore();
-            // Owner-set closures (e.g. the In-Season off week) — no sessions on those dates.
-            const { closures } = await loadInSeasonConfig();
+            // Owner settings: closures (e.g. the In-Season off week) drop the weekly sessions
+            // on those dates; one-off extra sessions (e.g. Christmas-week mornings) are added.
+            const { closures, extraSessions } = await loadInSeasonConfig();
             for (let i = 0; i < 14; i++) {
                 const currentDateCST = (0, date_fns_1.addDays)(todayCST, i);
                 const dayOfWeek = currentDateCST.getDay();
-                const daySchedule = scheduleData.find((s) => s.day === dayOfWeek);
-                if (closures.includes((0, date_fns_1.format)(currentDateCST, "yyyy-MM-dd")))
-                    continue;
+                const isoDate = (0, date_fns_1.format)(currentDateCST, "yyyy-MM-dd");
+                const templateTimes = closures.includes(isoDate)
+                    ? []
+                    : (((_a = scheduleData.find((s) => s.day === dayOfWeek)) === null || _a === void 0 ? void 0 : _a.times) || []);
+                const extraTimes = extraSessions.filter((e) => e.date === isoDate && !templateTimes.some((t) => t.h === e.h && t.m === e.m));
+                const dayTimes = [...templateTimes, ...extraTimes]
+                    .sort((a, b) => a.h * 60 + a.m - (b.h * 60 + b.m));
+                const daySchedule = dayTimes.length ? { times: dayTimes } : null;
                 if (daySchedule) {
                     for (const time of daySchedule.times) {
                         const sessionDateCST = (0, date_fns_1.setMinutes)((0, date_fns_1.setHours)(currentDateCST, time.h), time.m);
@@ -968,7 +1005,7 @@ exports.getSessions = functions.https.onRequest((req, res) => {
                             const duration = typeof (override === null || override === void 0 ? void 0 : override.duration) === "number" ? override.duration : time.duration;
                             const effectiveEnd = new Date(sessionDateUTC.getTime() + duration * 60 * 1000);
                             const sessionDoc = await db.collection("sessions").doc(encodedId).get();
-                            const bookedCount = sessionDoc.exists ? (((_a = sessionDoc.data()) === null || _a === void 0 ? void 0 : _a.bookedCount) || 0) : 0;
+                            const bookedCount = sessionDoc.exists ? (((_b = sessionDoc.data()) === null || _b === void 0 ? void 0 : _b.bookedCount) || 0) : 0;
                             const maxAttendance = typeof (override === null || override === void 0 ? void 0 : override.maxAttendance) === "number" ? override.maxAttendance : MAX_ATTENDANCE;
                             sessions.push({
                                 id: sessionId,
@@ -1010,7 +1047,7 @@ const PLAN_PRICES_CENTS = {
     // Fall 3v3 League ($195) and the 8-Week Preseason bundle (preseason-*) retired
     // 2026-11-25 — removed so they can no longer be bought. Past purchases are stored
     // by plan name, so nothing historical depends on these ids.
-    // ── 12-Week In-Season Refinement (Nov 30, 2026 – Feb 28, 2027) ───────────────
+    // ── 12-Week In-Season Refinement (Dec 7, 2026 – Mar 7, 2027) ─────────────────
     // One-time prices from the 2026-11-28 brief; 12 / 24 / 36 / 48 visits.
     "inseason-1x": 47900, // $479
     "inseason-2x": 67900, // $679
@@ -1311,6 +1348,7 @@ exports.createBooking = functions.https.onRequest((req, res) => {
             let sessionFocus = "";
             // Load schedule outside the transaction (Firestore reads inside txns must come before writes)
             const SCHEDULE = await loadScheduleFromFirestore();
+            const { extraSessions } = await loadInSeasonConfig();
             await db.runTransaction(async (transaction) => {
                 const sessionDoc = await transaction.get(sessionDocRef);
                 const sessionData = sessionDoc.exists ? sessionDoc.data() : { bookedCount: 0 };
@@ -1321,11 +1359,8 @@ exports.createBooking = functions.https.onRequest((req, res) => {
                 if (isNaN(sessionDate.getTime()))
                     throw new Error("INVALID_SESSION_ID");
                 const cstDate = (0, date_fns_tz_1.toZonedTime)(sessionDate, CST_TIMEZONE);
-                const dayOfWeek = cstDate.getDay();
-                const hours = cstDate.getHours();
-                const minutes = cstDate.getMinutes();
-                const daySchedule = SCHEDULE.find((s) => s.day === dayOfWeek);
-                const timeSlot = daySchedule === null || daySchedule === void 0 ? void 0 : daySchedule.times.find((t) => t.h === hours && t.m === minutes);
+                // Weekly template slot, or a one-off extra session (e.g. Christmas-week mornings).
+                const timeSlot = findSessionSlot(SCHEDULE, extraSessions, cstDate);
                 const duration = (timeSlot === null || timeSlot === void 0 ? void 0 : timeSlot.duration) || 60;
                 sessionFocus = (timeSlot === null || timeSlot === void 0 ? void 0 : timeSlot.focus) || focusInput;
                 endDate = new Date(sessionDate.getTime() + duration * 60 * 1000);
@@ -1948,6 +1983,7 @@ exports.stripeWebhook = functions.https.onRequest(async (req, res) => {
                         let endDate = new Date();
                         let sessionFocus = "";
                         const SCHEDULE = await loadScheduleFromFirestore();
+                        const { extraSessions } = await loadInSeasonConfig();
                         try {
                             await db.runTransaction(async (tx) => {
                                 var _a;
@@ -1957,8 +1993,7 @@ exports.stripeWebhook = functions.https.onRequest(async (req, res) => {
                                     throw new Error("SESSION_FULL");
                                 sessionDate = new Date(decodeURIComponent(sessionId));
                                 const cstDate = (0, date_fns_tz_1.toZonedTime)(sessionDate, CST_TIMEZONE);
-                                const daySchedule = SCHEDULE.find((s) => s.day === cstDate.getDay());
-                                const timeSlot = daySchedule === null || daySchedule === void 0 ? void 0 : daySchedule.times.find((t) => t.h === cstDate.getHours() && t.m === cstDate.getMinutes());
+                                const timeSlot = findSessionSlot(SCHEDULE, extraSessions, cstDate);
                                 const duration = (timeSlot === null || timeSlot === void 0 ? void 0 : timeSlot.duration) || 60;
                                 sessionFocus = (timeSlot === null || timeSlot === void 0 ? void 0 : timeSlot.focus) || "Training Session";
                                 endDate = new Date(sessionDate.getTime() + duration * 60 * 1000);

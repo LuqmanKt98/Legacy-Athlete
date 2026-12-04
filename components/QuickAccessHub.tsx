@@ -1,6 +1,6 @@
 import React from 'react';
 import { Calendar, Smartphone, Clock, Sun, Sparkles, ArrowRight, ArrowUpRight, Rocket, Award } from 'lucide-react';
-import { ATHLETE_APP_URL } from '../constants';
+import { ATHLETE_APP_URL, IN_SEASON_DATES_SHORT } from '../constants';
 import { scrollToSection } from '../lib/scrollToSection';
 
 interface QuickAccessHubProps {
@@ -28,7 +28,7 @@ const QuickAccessHub: React.FC<QuickAccessHubProps> = ({ isLoggedIn, onMemberAre
     {
       icon: <Award className="w-6 h-6" />,
       title: '12-Wk In-Season',
-      desc: 'Pay-in-full package (Nov 30 – Feb 28)',
+      desc: `Pay-in-full package (${IN_SEASON_DATES_SHORT})`,
       onClick: () => scrollTo('in-season'),
       highlight: true,
     },

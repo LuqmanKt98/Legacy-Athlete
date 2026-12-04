@@ -118,20 +118,21 @@ export const TESTIMONIALS: Testimonial[] = [
 ];
 
 // ─── 12-Week In-Season Refinement ─────────────────────────────────────────────
-// Nov 30, 2026 – Feb 28, 2027. Client briefs 2026-11-25 (program) and 2026-11-28
-// (pricing): one pay-in-full package, four training frequencies, lead with 2x.
-// The window spans 13 calendar weeks; Coach Mark's off week (or equivalent closures)
-// lives in Firestore `schedule_meta/in_season.closures`, which leaves 12 training
-// weeks. Sales stay closed until that doc's `salesOpen` is true (owner sign-off).
-// Prices MUST stay in sync with IN_SEASON_TIERS / PLAN_PRICES_CENTS in
+// Dec 7, 2026 – Mar 7, 2027 (start moved from Nov 30 at Mark's request, 2026-12-03).
+// Client briefs 2026-11-25 (program) and 2026-11-28 (pricing): one pay-in-full
+// package, four training frequencies, lead with 2x. The window spans 13 calendar
+// weeks; the Dec 21–27 off week lives in Firestore `schedule_meta/in_season.closures`,
+// leaving exactly 12 training dates per weekday. Sales stay closed unless that doc's
+// `salesOpen` is true (owner sign-off).
+// Dates and prices MUST stay in sync with IN_SEASON_WINDOW / PLAN_PRICES_CENTS in
 // functions/src/index.ts — the server recalculates the charge.
 export const IN_SEASON_NAME = '12-Week In-Season Refinement';
-export const IN_SEASON_DATES = 'Nov 30, 2026 – Feb 28, 2027';
-export const IN_SEASON_DATES_SHORT = 'Nov 30 – Feb 28';
-export const IN_SEASON_START_ISO = '2026-11-30';
-export const IN_SEASON_END_ISO = '2027-02-28';
-/** First session (Monday Nov 30, 6:30 PM Chicago) — drives the hero countdown. */
-export const IN_SEASON_KICKOFF = new Date('2026-11-30T18:30:00-06:00');
+export const IN_SEASON_DATES = 'Dec 7, 2026 – Mar 7, 2027';
+export const IN_SEASON_DATES_SHORT = 'Dec 7 – Mar 7';
+export const IN_SEASON_START_ISO = '2026-12-07';
+export const IN_SEASON_END_ISO = '2027-03-07';
+/** First session (Monday Dec 7, 5:30 PM Chicago) — drives the hero countdown. */
+export const IN_SEASON_KICKOFF = new Date('2026-12-07T17:30:00-06:00');
 
 export type TrainingDayId = 'mon' | 'tue' | 'thu' | 'sat';
 
@@ -316,7 +317,7 @@ export const PRICING_TIERS: PricingTier[] = [
     id: 'end-summer-camp',
     name: 'HOLIDAY CAMP',
     price: '65',
-    description: 'Single-day training • 9AM–3PM • Pick a date above',
+    description: 'Single-day training • 9AM–12PM • Pick a date above',
     features: [
       'One-Day Camp (3 Hours Training)',
       'Skill + Performance Training',

@@ -23,7 +23,7 @@ const EVENT_PLAN_ID = 'end-summer-camp';
 const PRICE = 65;
 
 const INCLUDED = [
-  'Full-day skill + performance training',
+  '3 hours of skill + performance training',
   'Small-sided competitive play',
   'Strength, speed & mobility work',
   'All ages and levels welcome',
@@ -145,7 +145,9 @@ const HolidayCamps: React.FC<HolidayCampsProps> = ({ onSelectCamp }) => {
             <div className="bg-black/30 border border-stone-800 p-6 rounded-sm text-center">
               <Clock className="w-5 h-5 text-orange-500 mx-auto mb-4" />
               <p className="text-stone-500 uppercase tracking-widest text-[10px] mb-2">Time</p>
-              <p className="text-lg font-athletic">9:00 AM – 3:00 PM</p>
+              {/* 9–12 since 2026-12-03 (was 9–3). Keep in sync with the camp package
+                  description in constants.tsx and the Firestore `packages` doc. */}
+              <p className="text-lg font-athletic">9:00 AM – 12:00 PM</p>
             </div>
             <div className="bg-black/30 border border-stone-800 p-6 rounded-sm text-center">
               <span className="text-orange-500 font-athletic text-xl leading-none block mb-4">$</span>

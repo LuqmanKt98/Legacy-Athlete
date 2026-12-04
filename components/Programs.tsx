@@ -2,8 +2,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { PROGRAMS } from '../constants';
+import { IN_SEASON_DATES_SHORT, PROGRAMS } from '../constants';
 import { Program } from '../types';
+import { useInSeasonConfig } from '../hooks/useInSeasonConfig';
+import { offWeekNote } from '../lib/inSeason';
 
 const ProgramCard: React.FC<{ program: Program; index: number }> = ({ program, index }) => {
   const cardRef = useRef<HTMLDivElement>(null);
@@ -72,6 +74,8 @@ const ProgramCard: React.FC<{ program: Program; index: number }> = ({ program, i
 
 const Programs: React.FC = () => {
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const { closures, extraSessions } = useInSeasonConfig();
+  const offWeek = offWeekNote(closures, extraSessions);
 
   useEffect(() => {
     if (titleRef.current) {
@@ -128,7 +132,7 @@ const Programs: React.FC = () => {
         <div id="weekly-schedule" className="schedule-container border-t border-stone-900 pt-20 scroll-mt-40">
             <div className="flex flex-col md:flex-row justify-between items-end mb-12">
                <div>
-                  <span className="text-[10px] tracking-[0.4em] text-orange-600 uppercase mb-4 block">In-Season Schedule • Nov 30 – Feb 28</span>
+                  <span className="text-[10px] tracking-[0.4em] text-orange-600 uppercase mb-4 block">In-Season Schedule • {IN_SEASON_DATES_SHORT}</span>
                   <h3 className="font-athletic text-4xl md:text-5xl text-white">WEEKLY <span className="text-stone-500">SCHEDULE</span></h3>
                </div>
                <p className="text-stone-500 text-xs uppercase tracking-widest mt-6 md:mt-0">
@@ -176,6 +180,14 @@ const Programs: React.FC = () => {
                  </div>
                ))}
             </div>
+
+            {/* Off week + one-off sessions (e.g. Christmas-week mornings), from the
+                same Firestore settings that drive booking. */}
+            {offWeek && (
+              <p className="max-w-5xl mx-auto mt-6 text-center text-xs uppercase tracking-widest text-orange-400">
+                {offWeek}
+              </p>
+            )}
         </div>
       </div>
     </section>

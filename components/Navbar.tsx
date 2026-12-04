@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { gsap } from 'gsap';
 import { Menu, X, MessageCircle, MapPin, Clock, Smartphone, ArrowUpRight, CalendarDays, Sun } from 'lucide-react';
-import { ATHLETE_APP_URL, upcomingCamps } from '../constants';
+import { ATHLETE_APP_URL, IN_SEASON_DATES_SHORT, upcomingCamps } from '../constants';
 import { scrollToSection } from '../lib/scrollToSection';
 
 // Announcements share one rotating strip rather than stacking bars — the fixed
@@ -13,7 +13,8 @@ const ANNOUNCEMENTS = [
   {
     id: 'in-season',
     icon: CalendarDays,
-    text: '12-Week In-Season Refinement — Nov 30 to Feb 28',
+    // "Dec 7 – Mar 7" → "Dec 7 to Mar 7"
+    text: `12-Week In-Season Refinement — ${IN_SEASON_DATES_SHORT.replace(' – ', ' to ')}`,
     cta: 'Enroll Now',
   },
   ...(nextCamp

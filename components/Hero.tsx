@@ -215,7 +215,7 @@ const Hero: React.FC = () => {
           </div>
 
           <p className="hidden sm:block text-stone-600 text-[9px] md:text-[10px] uppercase tracking-[0.25em] mt-8">
-            12-Week In-Season Refinement · Nov 30 – Feb 28 · Pilsen, Chicago
+            12-Week In-Season Refinement · {IN_SEASON_DATES_SHORT} · Pilsen, Chicago
           </p>
         </div>
       </div>

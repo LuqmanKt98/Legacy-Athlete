@@ -7,6 +7,7 @@ import {
   IN_SEASON_DAYS,
   IN_SEASON_INCLUDED,
   IN_SEASON_NAME,
+  IN_SEASON_START_ISO,
   IN_SEASON_TIERS,
   chicagoIsoDate,
   dayById,
@@ -16,7 +17,7 @@ import {
   slotById,
 } from '../constants';
 import { useInSeasonConfig } from '../hooks/useInSeasonConfig';
-import { formatClosures, formatIsoShort, formatSlotList, seasonDatesFor, slotsValid, sortSlotIds } from '../lib/inSeason';
+import { formatIsoShort, formatSlotList, offWeekNote, seasonDatesFor, slotsValid, sortSlotIds } from '../lib/inSeason';
 import { scrollToSection } from '../lib/scrollToSection';
 import GymLocation from './GymLocation';
 
@@ -385,9 +386,9 @@ const InSeasonRefinement: React.FC<InSeasonRefinementProps> = ({ onEnroll }) => 
                   ))}
                   <p className="text-stone-500 text-xs leading-relaxed">
                     {config.closures.length > 0
-                      ? `Off week ${formatClosures(config.closures)}: no sessions.`
+                      ? offWeekNote(config.closures, config.extraSessions)
                       : 'The season window spans 13 weeks. One off week, confirmed by Coach Mark, leaves 12 training weeks.'}
-                    {anyPassed && ' The season started Nov 30, so dates that have already passed aren’t listed. Ask Coach Mark about makeup sessions.'}
+                    {anyPassed && ` The season started ${formatIsoShort(IN_SEASON_START_ISO)}, so dates that have already passed aren’t listed. Ask Coach Mark about makeup sessions.`}
                   </p>
                 </div>
               )}

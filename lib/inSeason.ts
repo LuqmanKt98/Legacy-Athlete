@@ -40,6 +40,45 @@ export function formatClosures(closures: string[]): string {
   return first === last ? first : `${first} – ${last}`;
 }
 
+const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** 9, 0, 90 → "9:00–10:30 AM"; 11, 30, 90 → "11:30 AM–1:00 PM" */
+export function formatTimeRange(h: number, m: number, duration: number): string {
+  const part = (mins: number) => {
+    const hh = Math.floor(mins / 60) % 24;
+    return { text: `${((hh + 11) % 12) + 1}:${String(mins % 60).padStart(2, '0')}`, ap: hh < 12 ? 'AM' : 'PM' };
+  };
+  const a = part(h * 60 + m);
+  const b = part(h * 60 + m + duration);
+  return a.ap === b.ap ? `${a.text}–${b.text} ${b.ap}` : `${a.text} ${a.ap}–${b.text} ${b.ap}`;
+}
+
+interface OneOffSession { date: string; h: number; m: number; duration: number }
+
+/** One-off sessions → "Mon, Tue & Wed 9:00–10:30 AM" (or "Mon 9:00–10:30 AM · Tue …" when times differ). */
+export function formatExtraSessions(extras: OneOffSession[]): string {
+  if (extras.length === 0) return '';
+  const day = (iso: string) => WEEKDAY_SHORT[new Date(isoToUtc(iso)).getUTCDay()];
+  const times = new Set(extras.map((e) => formatTimeRange(e.h, e.m, e.duration)));
+  if (times.size === 1) {
+    const names = extras.map((e) => day(e.date));
+    const list = names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+    return `${list} ${[...times][0]}`;
+  }
+  return extras.map((e) => `${day(e.date)} ${formatTimeRange(e.h, e.m, e.duration)}`).join(' · ');
+}
+
+/**
+ * The off-week line shown with the schedule and before payment, e.g.
+ * "Off week Dec 21 – Dec 27: regular sessions pause. Extra sessions Mon, Tue & Wed 9:00–10:30 AM."
+ */
+export function offWeekNote(closures: string[], extras: OneOffSession[]): string {
+  if (closures.length === 0) return '';
+  const inOffWeek = extras.filter((e) => closures.includes(e.date));
+  return `Off week ${formatClosures(closures)}: regular sessions pause.` +
+    (inOffWeek.length ? ` Extra sessions ${formatExtraSessions(inOffWeek)}.` : '');
+}
+
 /** Slot ids in schedule order (Mon → Sat, early → late), regardless of click order. */
 export const sortSlotIds = (ids: string[]) => IN_SEASON_SLOTS.map((s) => s.id).filter((id) => ids.includes(id));
 
